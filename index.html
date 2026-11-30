@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 224 - 23/11/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 225 - 30/11/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 224 - 23/11/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 225 - 30/11/2026</p>
   </div>
 </div>
 
@@ -1633,7 +1633,9 @@
           <div class="field"><label class="field-label" for="tercFilial">Filial</label><select id="tercFilial"><option>BRS</option><option>SEMEAR</option></select></div>
           <div class="field"><label class="field-label" for="tercFornecedor">Fornecedor</label><select id="tercFornecedor"></select><a href="#" id="tercFornNovoLink" data-edicao style="font-size:12px;">+ cadastrar novo terceiro</a></div>
           <div class="field"><label class="field-label" for="tercPedido">Pedido (opcional)</label><select id="tercPedido"></select></div>
-          <div class="field"><label class="field-label" for="tercData">Data</label><input type="date" id="tercData"></div>
+          <div class="field"><label class="field-label" for="tercLote">N&ordm; do Lote</label><input type="text" id="tercLote" list="tercLoteList" autocomplete="off" placeholder="ex.: 705-1"><datalist id="tercLoteList"></datalist></div>
+          <div class="field"><label class="field-label" for="tercData">Data da solicita&ccedil;&atilde;o <span class="muted">(autom&aacute;tica)</span></label><input type="date" id="tercData" disabled></div>
+          <div class="field"><label class="field-label" for="tercPrevEnvio">Previs&atilde;o de envio</label><input type="date" id="tercPrevEnvio"></div>
           <div class="field"><label class="field-label" for="tercPrevisao">Previs&atilde;o de retorno</label><input type="date" id="tercPrevisao"></div>
           <div class="field"><label class="field-label" for="tercNfEnvio">NF envio</label><input type="text" id="tercNfEnvio"></div>
         </div></div></div>
@@ -1655,7 +1657,7 @@
         <div class="rnc-sec"><h3>4. OBSERVA&Ccedil;&Atilde;O E ASSINATURAS</h3><div class="rnc-corpo"><div class="rnc-grid">
           <div class="field" style="grid-column:1/-1;"><label class="field-label" for="tercObs">Observa&ccedil;&atilde;o</label><textarea id="tercObs" rows="3"></textarea></div>
           <div class="field"><label class="field-label">Solicitante</label><input type="text" id="tercSolicitante" readonly style="background:#F4F7F2;"></div>
-          <div class="field"><label class="field-label" for="tercSolData">Data</label><input type="date" id="tercSolData"></div>
+          <div class="field"><label class="field-label" for="tercSolData">Data</label><input type="date" id="tercSolData" disabled></div>
           <div class="field"><label class="field-label" for="tercSepNome">Separa&ccedil;&atilde;o (nome)</label><input type="text" id="tercSepNome"></div>
           <div class="field"><label class="field-label" for="tercSepData">Data</label><input type="date" id="tercSepData"></div>
           <div class="field"><label class="field-label" for="tercRecNome">Recebimento (nome)</label><input type="text" id="tercRecNome"></div>
@@ -11743,12 +11745,12 @@ function renderTerceiros(){
   const filtrada = lista.filter(e=>(!selF.value || (e.fornecedor||"").trim()===selF.value) && (!selP.value || (e.pedidoNo||"")===selP.value)
       && (fs==="" || (fs==="encerrada" ? e.status==="encerrada" : e.status!=="encerrada"))).sort((a,b)=>b.sequencia-a.sequencia);
   const el = document.getElementById("tercTabela");
-  const cab = '<tr><th>N&ordm;</th><th>Data</th><th>Filial</th><th>Fornecedor</th><th>Pedido</th><th>Itens</th><th>Peso total (kg)</th><th>Previs&atilde;o retorno</th><th>NF envio</th><th>Situa&ccedil;&atilde;o</th><th>A&ccedil;&otilde;es</th></tr>';
-  if (!filtrada.length) { el.innerHTML = cab + '<tr><td colspan="11" class="muted">Nenhuma requisi&ccedil;&atilde;o com esses filtros.</td></tr>'; return; }
+  const cab = '<tr><th>N&ordm;</th><th>Data</th><th>Filial</th><th>Fornecedor</th><th>Pedido</th><th>Lote</th><th>Itens</th><th>Peso total (kg)</th><th>Previs&atilde;o envio</th><th>Previs&atilde;o retorno</th><th>NF envio</th><th>Situa&ccedil;&atilde;o</th><th>A&ccedil;&otilde;es</th></tr>';
+  if (!filtrada.length) { el.innerHTML = cab + '<tr><td colspan="13" class="muted">Nenhuma requisi&ccedil;&atilde;o com esses filtros.</td></tr>'; return; }
   el.innerHTML = cab + filtrada.map(e=>{
     const sit = tercSituacao(e); const pesoT = (e.itens||[]).reduce((s,i)=>s+(tercPesoTotal(i)||0),0);
-    return `<tr><td>${numTerc(e.sequencia)}</td><td>${e.data?isoParaBR(e.data):""}</td><td>${escaparHtmlPerfil(e.filial||"")}</td><td>${escaparHtmlPerfil(e.fornecedor||"")}</td><td>${escaparHtmlPerfil(e.pedidoNo||"")}</td>
-      <td>${(e.itens||[]).length}</td><td>${pesoT?tercFmtNum(pesoT):"-"}</td><td>${e.previsaoRetorno?isoParaBR(e.previsaoRetorno):""}${tercAtrasado(e)?' <span class="pill" style="background:var(--danger);">ATRASADO</span>':""}</td>
+    return `<tr><td>${numTerc(e.sequencia)}</td><td>${e.data?isoParaBR(e.data):""}</td><td>${escaparHtmlPerfil(e.filial||"")}</td><td>${escaparHtmlPerfil(e.fornecedor||"")}</td><td>${escaparHtmlPerfil(e.pedidoNo||"")}</td><td>${escaparHtmlPerfil(e.loteNo||"")}</td>
+      <td>${(e.itens||[]).length}</td><td>${pesoT?tercFmtNum(pesoT):"-"}</td><td>${e.previsaoEnvio?isoParaBR(e.previsaoEnvio):""}</td><td>${e.previsaoRetorno?isoParaBR(e.previsaoRetorno):""}${tercAtrasado(e)?' <span class="pill" style="background:var(--danger);">ATRASADO</span>':""}</td>
       <td>${escaparHtmlPerfil(e.nfEnvio||"")}</td><td>${pill(sit, TERC_CORES)}</td>
       <td><div class="acoes-lote">
         <button type="button" class="acao-icon btn-leitura" data-terc-imprimir="${e.id}" title="Visualizar / imprimir">&#128424;</button>
@@ -11836,12 +11838,15 @@ function abrirFormTerceiros(id){
   }
   document.getElementById("tercPedido").innerHTML = '<option value="">- sem pedido -</option>' + pedidosAbertos(e?e.pedidoId:null).map(p=>`<option value="${p.id}">${escaparHtmlPerfil(p.noPedido)}${p.cliente?" - "+escaparHtmlPerfil(p.cliente):""}</option>`).join("");
   v("tercFilial", e?e.filial:"BRS"); v("tercFornecedor", e?e.fornecedor:""); v("tercPedido", e&&e.pedidoId?e.pedidoId:"");
-  v("tercData", e?e.data:fmtISO(hojeUTC())); v("tercPrevisao", e?e.previsaoRetorno:""); v("tercNfEnvio", e?e.nfEnvio:""); v("tercNfRetorno", e?e.nfRetorno:"");
+  v("tercData", e?e.data:fmtISO(hojeUTC())); v("tercPrevisao", e?e.previsaoRetorno:""); v("tercPrevEnvio", e?e.previsaoEnvio:""); v("tercLote", e?e.loteNo:"");
+  { const atualiza = ()=>{ const pid = parseInt(document.getElementById("tercPedido").value); const ls = (DB.lotes||[]).filter(l=>!pid || l.pedidoId===pid); document.getElementById("tercLoteList").innerHTML = ls.map(l=>`<option value="${escaparHtmlPerfil(String(l.noLote))}">${escaparHtmlPerfil(nomesEquipamentosLote(l))}</option>`).join(""); };
+    document.getElementById("tercPedido").onchange = atualiza; atualiza(); } v("tercNfEnvio", e?e.nfEnvio:""); v("tercNfRetorno", e?e.nfRetorno:"");
   v("tercObs", e?e.observacao:""); v("tercSolicitante", e?(e.solicitanteNome||e.solicitanteEmail||""):nomeExibicao(emailUsuarioAtual)); v("tercSolData", e?e.solicitanteData:fmtISO(hojeUTC()));
   v("tercSepNome", e?e.separacaoNome:""); v("tercSepData", e?e.separacaoData:""); v("tercRecNome", e?e.recebimentoNome:""); v("tercRecData", e?e.recebimentoData:"");
   tercItensTmp = e ? JSON.parse(JSON.stringify(e.itens||[])) : [tercNovoItem()];
   const edit = tercPodeEditar(), sep = tercPodeSeparar();
-  ["tercFilial","tercFornecedor","tercPedido","tercData","tercPrevisao","tercNfEnvio","tercObs","tercSolData"].forEach(i=>{ document.getElementById(i).disabled = !edit; });
+  ["tercFilial","tercFornecedor","tercPedido","tercLote","tercPrevEnvio","tercPrevisao","tercNfEnvio","tercObs"].forEach(i=>{ document.getElementById(i).disabled = !edit; });
+  document.getElementById("tercData").disabled = true; document.getElementById("tercSolData").disabled = true;
   ["tercSepNome","tercSepData","tercRecNome","tercRecData","tercNfRetorno"].forEach(i=>{ document.getElementById(i).disabled = !sep; });
   document.getElementById("tercSalvarBtn").classList.toggle("hidden", !sep);
   document.getElementById("tercMsg").innerHTML = "";
@@ -11875,9 +11880,10 @@ function tercMontarDoForm(){
   return Object.assign({}, existente || {}, {
     id: existente ? existente.id : 0, sequencia: existente ? existente.sequencia : 0,
     filial: g("tercFilial"), fornecedor: g("tercFornecedor"), pedidoId: ped ? ped.id : null, pedidoNo: ped ? ped.noPedido : "",
-    data: g("tercData"), previsaoRetorno: g("tercPrevisao"), nfEnvio: g("tercNfEnvio"), nfRetorno: g("tercNfRetorno"),
+    loteNo: g("tercLote"), previsaoEnvio: g("tercPrevEnvio"),
+    data: existente ? (existente.data||g("tercData")) : fmtISO(hojeUTC()), previsaoRetorno: g("tercPrevisao"), nfEnvio: g("tercNfEnvio"), nfRetorno: g("tercNfRetorno"),
     observacao: document.getElementById("tercObs").value, itens: tercItensTmp.filter(i=>i.material||i.codigo||i.codPai),
-    solicitanteNome: existente ? (existente.solicitanteNome||"") : nomeExibicao(emailUsuarioAtual), solicitanteEmail: existente ? existente.solicitanteEmail : emailUsuarioAtual, solicitanteData: g("tercSolData"),
+    solicitanteNome: existente ? (existente.solicitanteNome||"") : nomeExibicao(emailUsuarioAtual), solicitanteEmail: existente ? existente.solicitanteEmail : emailUsuarioAtual, solicitanteData: existente ? (existente.solicitanteData||g("tercSolData")) : fmtISO(hojeUTC()),
     separacaoNome: g("tercSepNome"), separacaoData: g("tercSepData"), recebimentoNome: g("tercRecNome"), recebimentoData: g("tercRecData"),
   });
 }
@@ -11933,7 +11939,8 @@ function gerarTercPrintHtml(e){
   const ident = `<table style="width:100%; border-collapse:collapse; table-layout:fixed; margin-top:6px;">
     <tr>${lab("Filial")}${val(x(e.filial||""))}${lab("Fornecedor")}${val(x(e.fornecedor||""))}</tr>
     <tr>${lab("Data")}${val(e.data?isoParaBR(e.data):"")}${lab("NF envio")}${val(x(e.nfEnvio||""))}</tr>
-    <tr>${lab("Previs&atilde;o retorno")}${val(e.previsaoRetorno?isoParaBR(e.previsaoRetorno):"")}${lab("Pedido")}${val(x(e.pedidoNo||""))}</tr></table>`;
+    <tr>${lab("Previs&atilde;o retorno")}${val(e.previsaoRetorno?isoParaBR(e.previsaoRetorno):"")}${lab("Pedido")}${val(x(e.pedidoNo||""))}</tr>
+    <tr>${lab("Lote")}${val(x(e.loteNo||""))}${lab("Previs&atilde;o envio")}${val(e.previsaoEnvio?isoParaBR(e.previsaoEnvio):"")}</tr></table>`;
   const assin = `<table style="width:100%; border-collapse:collapse; table-layout:fixed; margin-top:10px; page-break-inside:avoid;">
     <tr>${lab("Solicitante")}${val(x(e.solicitanteNome||e.solicitanteEmail||""))}${lab("Data")}${val(e.solicitanteData?isoParaBR(e.solicitanteData):"")}</tr>
     <tr>${lab("Separa&ccedil;&atilde;o")}${val(x(e.separacaoNome||"")+"<br>&nbsp;")}${lab("Data")}${val(e.separacaoData?isoParaBR(e.separacaoData):"")}</tr>
