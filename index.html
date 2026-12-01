@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 225 - 30/11/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 229 - 01/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 225 - 30/11/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 229 - 01/12/2026</p>
   </div>
 </div>
 
@@ -3905,6 +3905,7 @@ function almRenderImport(){
   };
 }
 
+
 /* ===================== NESTING: leitura da LISTA DE CORTE DO LOTE ===================== */
 function nestNum(v){ if (v===null || v===undefined || v==="") return null; const n = typeof v==="number" ? v : parseFloat(String(v).replace(/\./g,"").replace(",",".")); return isNaN(n) ? null : n; }
 function nestNumSimples(v){ if (v===null || v===undefined || v==="") return null; if (typeof v==="number") return v; const n = parseFloat(String(v).trim().replace(",",".")); return isNaN(n) ? null : n; }
@@ -4785,11 +4786,11 @@ function renderPainel(){
   if (!lotesAbertos.length) {
     tabelaLotesEl.innerHTML = '<p class="muted">Nenhum lote urgente ou proximo do vencimento no momento.</p>';
   } else {
-    let htmlTab = "<table><tr><th>No Lote</th><th>No Pedido</th><th>Equipamento / Peca/Conjunto Avulso</th><th>Status</th><th>Itens atrasados / a atrasar</th><th>Proximo Vencimento</th><th>Dias Restantes</th></tr>";
+    let htmlTab = "<table><tr><th>No Lote</th><th>No Pedido</th><th>Cliente</th><th>Equipamento / Peca/Conjunto Avulso</th><th>Status</th><th>Itens atrasados / a atrasar</th><th>Proximo Vencimento</th><th>Dias Restantes</th></tr>";
     for (const r of lotesAbertos) {
       const pedido = getPedido(r.lote.pedidoId);
       const diasTxt = (r.dias!==null && r.dias!==undefined) ? (r.dias<0 ? `<span style="color:var(--danger); font-weight:700;">${r.dias}</span>` : r.dias) : "-";
-      htmlTab += `<tr class="linha-clicavel" data-goto-lote="${r.lote.id}"><td>${escaparHtmlPerfil(r.lote.noLote)}</td><td>${pedido?escaparHtmlPerfil(String(pedido.noPedido)):"-"}</td><td>${escaparHtmlPerfil(nomesEquipEPecasLote(r.lote))}</td><td>${pill(r.status,LOTE_STATUS_COLORS)}</td><td>${itensProblemaDashHtml(r.itensProblema)}</td><td>${r.proxima?fmtBR(r.proxima):"-"}</td><td>${diasTxt}</td></tr>`;
+      htmlTab += `<tr class="linha-clicavel" data-goto-lote="${r.lote.id}"><td>${escaparHtmlPerfil(r.lote.noLote)}</td><td>${pedido?escaparHtmlPerfil(String(pedido.noPedido)):"-"}</td><td>${pedido&&pedido.cliente?escaparHtmlPerfil(String(pedido.cliente)):"-"}</td><td>${escaparHtmlPerfil(nomesEquipEPecasLote(r.lote))}</td><td>${pill(r.status,LOTE_STATUS_COLORS)}</td><td>${itensProblemaDashHtml(r.itensProblema)}</td><td>${r.proxima?fmtBR(r.proxima):"-"}</td><td>${diasTxt}</td></tr>`;
     }
     htmlTab += "</table>";
     tabelaLotesEl.innerHTML = htmlTab;
@@ -5844,7 +5845,7 @@ function renderLotes(){
     /* ---------------- EQUIPAMENTOS ---------------- */
     function cardEquipamentoHtml(equipId){
       const eq = getEquipamento(equipId);
-      const itens = ordenarItensEquip(DB.itens.filter(i=>i.equipamentoId===equipId));
+      const itens = ordenarItensEquip(DB.itens.filter(i=>i.equipamentoId===equipId && !itemExcluidoNoLote(lote,i.id)));
       const itensLoteMap = getItensLoteByLote(lote.id);
       const itemPedidoAtual = (lote.itensPedidoPorEquip||{})[equipId] || "1";
       const descricaoAtual = (lote.descricoesPorEquip||{})[equipId] || "";
@@ -6439,7 +6440,7 @@ function loteAdicionarEquipamento(lote, equipId, qtd){
   lote.quantidadesPorEquip = lote.quantidadesPorEquip || {}; lote.quantidadesPorEquip[equipId] = qtd>0 ? qtd : 1;
   lote.itensPedidoPorEquip = lote.itensPedidoPorEquip || {}; lote.itensPedidoPorEquip[equipId] = "1";
   const novas = [];
-  for (const it of DB.itens.filter(i=>i.equipamentoId===equipId && i.rastrearPadrao!==false)) {
+  for (const it of DB.itens.filter(i=>i.equipamentoId===equipId && i.rastrearPadrao!==false && !itemExcluidoNoLote(lote,i.id))) {
     if (DB.itensLote.some(r=>r.loteId===lote.id && r.itemId===it.id)) continue;
     const nl = {id:DB.seq.itemLote++, loteId:lote.id, itemId:it.id, dataSolicitacao:null, dataReal:null, prazoOverride:null, prerequisitosOverride:null, levantarCusto:true};
     DB.itensLote.push(nl); novas.push(nl);
@@ -6454,6 +6455,7 @@ function loteRemoverEquipamento(lote, equipId){
   DB.custos = DB.custos.filter(c=>!rowsRemovidos.includes(c.itensLoteId));
   DB.itensLote = DB.itensLote.filter(io=>!(io.loteId===lote.id && itensDoEquip.includes(io.itemId)));
   lote.equipamentoIds = (lote.equipamentoIds||[]).filter(id=>id!==equipId);
+  if (lote.itensExcluidos) lote.itensExcluidos = lote.itensExcluidos.filter(x=>!itensDoEquip.includes(x));
   for (const k of ["descricoesPorEquip","quantidadesPorEquip","seriesPorEquip","custosEstimadosPorEquip","itensPedidoPorEquip"]) if (lote[k]) delete lote[k][equipId];
   for (const carga of DB.cargasExpedicao) carga.itens = carga.itens.filter(it=>!(it.loteId===lote.id && it.tipo==="equipamento" && it.refId===equipId));
   removerDaColecao("checklistInstancias", c=>!(c.loteId===lote.id && c.equipamentoId===equipId));
@@ -6476,9 +6478,25 @@ function loteRemoverPeca(pecaId){
 // ---- Estrutura do produto (edicao direta dentro de Itens do Lote) ----
 let estrEdit = null;      // chave da linha em edicao: "eq|itemId|loteId" ou "pc|iaId|loteId"
 let estrAdd = null;       // chave do formulario de adicionar: "eq|equipId|loteId" ou "pc|pecaId|loteId"
+function itemExcluidoNoLote(lote, itemId){ return !!(lote && Array.isArray(lote.itensExcluidos) && lote.itensExcluidos.includes(itemId)); }
+function excluirItemDoLote(loteId, itemId){
+  const lote = DB.lotes.find(l=>l.id===loteId); if (!lote) return;
+  const meta = getItem(itemId);
+  if (!confirm("Excluir '"+(meta?meta.nome:"item")+"' deste lote? Ele deixa de contar como pre-requisito e no prazo do lote; datas e custos lancados para ele serao apagados. (Os outros lotes nao sao afetados.)")) return;
+  const row = getItensLoteByLote(loteId).get(itemId);
+  if (row) {
+    DB.custos = DB.custos.filter(c=>c.itensLoteId!==row.id);
+    engItensLoteRemovidos([row.id]);
+    removerDaColecao("itensLote", r=>r.id!==row.id);
+  }
+  lote.itensExcluidos = (lote.itensExcluidos||[]).filter(x=>x!==itemId).concat([itemId]);
+  for (const r of DB.itensLote) if (r.loteId===loteId && r.prerequisitosOverride) r.prerequisitosOverride = r.prerequisitosOverride.filter(x=>x!==itemId);
+  estrEdit = null; limparCacheCalc(); saveDB(); renderItensLoteBody();
+}
 function estrNomePrereqEq(ids){ const n = ids.map(id=>{const m=getItem(id); return m?m.nome:null;}).filter(Boolean); return n.length ? n.join(", ") : '<span class="muted">nenhum</span>'; }
 function estruturaEquipHtml(lote, equipId){
-  const catalogo = ordenarItensEquip(DB.itens.filter(i=>i.equipamentoId===equipId));
+  const catalogo = ordenarItensEquip(DB.itens.filter(i=>i.equipamentoId===equipId && !itemExcluidoNoLote(lote,i.id)));
+  const excluidos = DB.itens.filter(i=>i.equipamentoId===equipId && itemExcluidoNoLote(lote,i.id));
   const mapa = getItensLoteByLote(lote.id);
   const eqNome = (getEquipamento(equipId)||{}).nome || "?";
   const kEstr = lote.id+"|estr-eq-"+equipId;
@@ -6489,7 +6507,7 @@ function estruturaEquipHtml(lote, equipId){
     const row = mapa.get(it.id);
     const key = "eq|"+it.id+"|"+lote.id;
     const prazo = row && row.prazoOverride!=null ? row.prazoOverride : it.prazoDias;
-    const prereqs = (row && row.prerequisitosOverride!=null) ? row.prerequisitosOverride : getPrerequisitos(it.id);
+    const prereqs = ((row && row.prerequisitosOverride!=null) ? row.prerequisitosOverride : getPrerequisitos(it.id)).filter(x=>!itemExcluidoNoLote(lote,x));
     const custo = row ? row.levantarCusto!==false : true;
     if (estrEdit===key) {
       const outros = catalogo.filter(o=>o.id!==it.id);
@@ -6498,12 +6516,13 @@ function estruturaEquipHtml(lote, equipId){
         <td><input type="number" class="estr-dias" min="0" step="0.5" value="${prazo}" style="width:64px;"></td>
         <td style="text-align:center;"><input type="checkbox" class="estr-rastrear" ${row?"checked":""}></td>
         <td style="text-align:center;"><input type="checkbox" class="estr-custo" ${custo?"checked":""}></td>
-        <td style="white-space:nowrap;"><button type="button" class="acao-icon" data-estr-salvar="${key}" title="Salvar">&#10003;</button><button type="button" class="acao-icon danger" data-estr-cancelar title="Cancelar">&#10005;</button></td></tr>`;
+        <td style="white-space:nowrap;"><button type="button" class="acao-icon" data-estr-salvar="${key}" title="Salvar">&#10003;</button><button type="button" class="acao-icon danger" data-estr-cancelar title="Cancelar">&#10005;</button><button type="button" class="acao-icon danger" data-estr-excluir-eq="${lote.id}|${it.id}" title="Excluir este item do lote">&#128465;</button></td></tr>`;
     } else {
-      h += `<tr${row?"":' style="opacity:.55;"'}><td>${arv}${it.nome}</td><td style="font-size:12px;">${estrNomePrereqEq(prereqs)}</td><td>${prazo}d${row&&row.prazoOverride!=null?' <span class="muted">(ajust.)</span>':''}</td><td style="text-align:center;">${row?"Sim":"Nao"}</td><td style="text-align:center;">${row?(custo?"Sim":"Nao"):"-"}</td><td><button type="button" class="acao-icon" data-edicao data-estr-editar="${key}" title="Editar dias, rastrear, pre-requisitos">&#9998;</button></td></tr>`;
+      h += `<tr${row?"":' style="opacity:.55;"'}><td>${arv}${it.nome}</td><td style="font-size:12px;">${estrNomePrereqEq(prereqs)}</td><td>${prazo}d${row&&row.prazoOverride!=null?' <span class="muted">(ajust.)</span>':''}</td><td style="text-align:center;">${row?"Sim":"Nao"}</td><td style="text-align:center;">${row?(custo?"Sim":"Nao"):"-"}</td><td><button type="button" class="acao-icon" data-edicao data-estr-editar="${key}" title="Editar dias, rastrear, pre-requisitos">&#9998;</button><button type="button" class="acao-icon danger" data-edicao data-estr-excluir-eq="${lote.id}|${it.id}" title="Excluir este item do lote (nao conta em pre-requisito nem no prazo)">&#128465;</button></td></tr>`;
     }
   }
   h += '</table>';
+  if (excluidos.length) h += `<div class="muted" style="font-size:12px;margin-top:6px;">Excluidos deste lote: ${excluidos.map(x=>escaparHtmlPerfil(x.nome)+` <a href="#" data-edicao data-estr-restaurar="${lote.id}|${x.id}">restaurar</a>`).join(" &middot; ")}</div>`;
   const kAdd = "eq|"+equipId+"|"+lote.id;
   if (estrAdd===kAdd) h += `<div class="estr-add" data-estr-addbox="${kAdd}"><input type="text" class="estr-novo-nome" placeholder="Nome do item"> <input type="number" class="estr-novo-dias" min="0" step="0.5" value="1" style="width:64px;" title="Dias"> <button type="button" class="btn btn-sm" data-estr-add-ok="${kAdd}">Adicionar</button> <button type="button" class="btn btn-sm secondary" data-estr-cancelar>Cancelar</button> <span class="muted" style="font-size:11px;">O item passa a existir no cadastro deste equipamento (vale para todos os lotes).</span></div>`;
   else h += `<div style="margin-top:6px;"><button type="button" class="btn btn-sm secondary" data-edicao data-estr-add="${kAdd}">+ Adicionar item</button></div>`;
@@ -6593,6 +6612,8 @@ function ligarEstrutura(raiz){
   raiz.querySelectorAll("[data-estr-salvar]").forEach(b=>b.addEventListener("click", ev=>{ev.preventDefault(); estrSalvar(b.dataset.estrSalvar);}));
   raiz.querySelectorAll("[data-estr-add]").forEach(b=>b.addEventListener("click", ev=>{ev.preventDefault(); estrAdd=b.dataset.estrAdd; estrEdit=null; renderItensLoteBody();}));
   raiz.querySelectorAll("[data-estr-add-ok]").forEach(b=>b.addEventListener("click", ev=>{ev.preventDefault(); estrAdicionar(b.dataset.estrAddOk);}));
+  raiz.querySelectorAll("[data-estr-excluir-eq]").forEach(b=>b.addEventListener("click", ev=>{ev.preventDefault(); const [l,i]=b.dataset.estrExcluirEq.split("|"); excluirItemDoLote(parseInt(l), parseInt(i));}));
+  raiz.querySelectorAll("[data-estr-restaurar]").forEach(b=>b.addEventListener("click", ev=>{ev.preventDefault(); const [l,i]=b.dataset.estrRestaurar.split("|"); const lt=DB.lotes.find(x=>x.id===parseInt(l)); if(!lt) return; lt.itensExcluidos=(lt.itensExcluidos||[]).filter(x=>x!==parseInt(i)); limparCacheCalc(); saveDB(); renderItensLoteBody();}));
   raiz.querySelectorAll("[data-estr-remover]").forEach(b=>b.addEventListener("click", ev=>{
     ev.preventDefault(); const [, id] = b.dataset.estrRemover.split("|"); const iaId = parseInt(id);
     if (!confirm("Remover este item da peca?")) return;
