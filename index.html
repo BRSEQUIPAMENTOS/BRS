@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 230 - 01/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 231 - 02/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 230 - 01/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 231 - 02/12/2026</p>
   </div>
 </div>
 
@@ -3958,24 +3958,29 @@ function nestParseLista(rows){
 }
 
 /* ===================== NESTING: calculo (1D com emendas e 2D) ===================== */
-function nestPerfil(pecas, grupos, o){
-  o = o||{}; const kerf = o.kerf||0, minSeg = o.minSeg||300, K = Math.max(0, o.emendas||0), retMin = o.retMin||500;
-  const pcs = []; pecas.forEach((p,ix)=>{ for (let i=0;i<p.qtd;i++) pcs.push({ id:pcs.length, ix, comp:p.comp, cod:p.codPeca||"", desc:p.descPeca||"" }); });
+function nestPerfilBase(pecas, grupos, o, splits){
+  o = o||{}; splits = splits||new Map(); const kerf = o.kerf||0, minSeg = o.minSeg||300, K = Math.max(0, o.emendas||0), retMin = o.retMin||500;
+  const pcs = []; let grpSeq = 0; const emendas = [];
+  pecas.forEach((p,ix)=>{ for (let i=0;i<p.qtd;i++) {
+    const sp = splits.get(p.comp);
+    if (sp) { const grp = "g"+(grpSeq++); pcs.push({ id:pcs.length, ix, comp:sp.a, grp, seg:[1,2], cod:p.codPeca||"", desc:p.descPeca||"" }); pcs.push({ id:pcs.length, ix, comp:sp.b, grp, seg:[2,2], cod:p.codPeca||"", desc:p.descPeca||"" }); emendas.push({ pc:grp, ix, n:1 }); }
+    else pcs.push({ id:pcs.length, ix, comp:p.comp, cod:p.codPeca||"", desc:p.descPeca||"" });
+  } });
   pcs.sort((a,b)=>b.comp-a.comp || a.id-b.id);
   const est = grupos.filter(g=>g.qtd>0).map(g=>({ ...g, rest:g.qtd })).sort((a,b)=>(b.retalho?1:0)-(a.retalho?1:0) || a.comp-b.comp);
   const maxComp = Math.max(0, ...grupos.map(g=>g.comp));
   const padrao = o.padrao || maxComp || 6000;
   const virt = { chave:"(a comprar)", comp:padrao, qtd:Infinity, rest:Infinity, virtual:true, retalho:false };
   est.push(virt);
-  const bins = []; const falhas = []; const emendas = [];
+  const bins = []; const falhas = [];
   const abrir = (minLen)=>{ const g = est.find(z=>z.rest>0 && z.comp>=minLen); if (!g) return null; g.rest--; const b = { g, comp:g.comp, rest:g.comp, cuts:[] }; bins.push(b); return b; };
-  const cortar = (b, len, pc, parte, total)=>{ b.cuts.push({ pc:pc.id, ix:pc.ix, len, parte, total }); b.rest = Math.max(0, b.rest - len - kerf); };
+  const cortar = (b, len, pc, parte, total)=>{ b.cuts.push({ pc:(pc.grp!=null?pc.grp:pc.id), ix:pc.ix, len, parte, total }); b.rest = Math.max(0, b.rest - len - kerf); };
   for (const pc of pcs) {
     const L = pc.comp;
     // 1) cabe inteira numa sobra/barra ja aberta (a que deixa menos sobra)
     let melhor = null; for (const b of bins) if (b.rest >= L && (!melhor || b.rest < melhor.rest)) melhor = b;
-    if (melhor) { cortar(melhor, L, pc, 1, 1); continue; }
-    if (K>0) {
+    if (melhor) { if (pc.seg) cortar(melhor, L, pc, pc.seg[0], pc.seg[1]); else cortar(melhor, L, pc, 1, 1); continue; }
+    if (false) { // (desativado) emendar sobras de varias medidas: o tempo de corte nao compensa
       const rems = bins.filter(b=>b.rest>=minSeg).sort((a,b)=>b.rest-a.rest);
       // 2) so com sobras (0 barras novas)
       let need = L, segs = [];
@@ -3995,7 +4000,8 @@ function nestPerfil(pecas, grupos, o){
     }
     // 4) barra nova inteira
     const nb = abrir(L);
-    if (nb) { cortar(nb, L, pc, 1, 1); continue; }
+    if (nb) { if (pc.seg) cortar(nb, L, pc, pc.seg[0], pc.seg[1]); else cortar(nb, L, pc, 1, 1); continue; }
+    if (pc.seg) { falhas.push({ ix:pc.ix, comp:pecas[pc.ix].comp }); continue; }
     // 5) peca maior que qualquer barra: exige emenda
     if (K>0) {
       let need = L, segs = [];
@@ -4024,6 +4030,35 @@ function nestPerfil(pecas, grupos, o){
     barras:bins.length, barrasComprar:novas, sobraUtil:Math.round(sobraUtil), perda:Math.round(perda), totalComprimento, nEmendas, falhas,
     aproveitamento: totalComprimento ? Math.round((1 - (sobraUtil+perda)/totalComprimento)*1000)/10 : 0,
     emendasLista: emendas.filter(e=>e.n>0).map(e=>({ ix:e.ix, n:e.n })), emendadas };
+}
+
+/* Emenda so quando compensa: (1) peca maior que a barra (obrigatoria) ou (2) varias pecas do MESMO comprimento
+   cortadas sempre no mesmo ponto (ex.: 10 pecas de 3200 -> 10 de 3000 + 10 de 200), desde que economize barra.
+   Nao se emendam sobras de medidas diferentes. */
+function nestPerfil(pecas, grupos, o){
+  o = o||{}; const K = Math.max(0, o.emendas||0), kerf = o.kerf||0, minSeg = o.minSeg||300, minRep = Math.max(2, o.minRep||4);
+  const base = nestPerfilBase(pecas, grupos, o, null);
+  if (K<1) return base;
+  const maxComp = Math.max(0, ...grupos.map(g=>g.comp)); const bar = o.padrao || maxComp || 6000;
+  const porComp = new Map(); pecas.forEach(p=>porComp.set(p.comp, (porComp.get(p.comp)||0)+p.qtd));
+  const splits = new Map();
+  for (const [L, n] of porComp) {
+    if (n<minRep || L>=bar) continue;
+    const semEmenda = Math.ceil(n / Math.max(1, Math.floor((bar+kerf)/(L+kerf))));
+    let melhor = null;
+    for (let m=2; m<=4; m++) {
+      const a = Math.floor((bar+kerf)/m) - kerf, b = L - a;
+      if (a<=0 || a>=L || b<minSeg) continue;
+      const na = Math.floor((bar+kerf)/(a+kerf)), nb = Math.max(1, Math.floor((bar+kerf)/(b+kerf)));
+      const barras = Math.ceil(n/na) + Math.ceil(n/nb);
+      if (barras < semEmenda && (!melhor || barras<melhor.barras)) melhor = { a, b, barras };
+    }
+    if (melhor) splits.set(L, melhor);
+  }
+  if (!splits.size) return base;
+  const alt = nestPerfilBase(pecas, grupos, o, splits);
+  if (alt.falhas.length <= base.falhas.length && (alt.barras < base.barras || (alt.barras===base.barras && alt.totalComprimento < base.totalComprimento))) { alt.emendaPadronizada = true; return alt; }
+  return base;
 }
 
 function nestMaxRects(W, H, itens, o){
@@ -4188,7 +4223,7 @@ function nestCalcular(lst){
       entrada.opcoes[0].emendas = 0;
     } else {
       entrada.opcoes = [];
-      for (let k=0;k<=Math.min(3, P.emendasMax==null?3:P.emendasMax);k++) { const r = nestPerfil(m.pecas, est.grupos, { kerf:P.kerfPerfil||0, minSeg:P.minSeg||300, retMin:P.retMin||500, emendas:k, padrao: est.barraPadrao||6000 }); entrada.opcoes.push(r); }
+      for (let k=0;k<=Math.min(3, P.emendasMax==null?3:P.emendasMax);k++) { const r = nestPerfil(m.pecas, est.grupos, { kerf:P.kerfPerfil||0, minSeg:P.minSeg||300, retMin:P.retMin||500, emendas:k, minRep:P.minRep||4, padrao: est.barraPadrao||6000 }); const ant = entrada.opcoes[entrada.opcoes.length-1]; if (k>1 && ant && ant.barras===r.barras && ant.nEmendas===r.nEmendas && ant.totalComprimento===r.totalComprimento) continue; entrada.opcoes.push(r); }
     }
     mats.push(entrada);
   }
@@ -4296,6 +4331,7 @@ function nestRenderDetalhe(lst){
     <div class="field"><label class="field-label">Menor trecho de emenda (mm)</label><input type="text" id="nestMinSeg" value="${P.minSeg??300}" inputmode="decimal"></div>
     <div class="field"><label class="field-label">Sobra aproveit&aacute;vel a partir de (mm)</label><input type="text" id="nestRetMin" value="${P.retMin??500}" inputmode="decimal"></div>
     <div class="field"><label class="field-label">Emendas por pe&ccedil;a (m&aacute;ximo a simular)</label><select id="nestEmMax">${[0,1,2,3].map(n=>`<option value="${n}" ${(P.emendasMax??3)===n?"selected":""}>${n}</option>`).join("")}</select></div>
+    <div class="field"><label class="field-label" title="Uma peca so e emendada (cortada em 2 trechos fixos) se houver pelo menos esta quantidade de pecas do mesmo comprimento e isso economizar barra. Pecas maiores que a barra sempre sao emendadas.">M&iacute;n. de pe&ccedil;as iguais para emendar</label><input type="text" id="nestMinRep" value="${P.minRep??4}" inputmode="decimal"></div>
     <div class="field"><label style="font-size:13px; display:flex; gap:6px; align-items:center; margin-top:22px;"><input type="checkbox" id="nestGirar" ${P.girar!==false?"checked":""}> Pode girar a pe&ccedil;a na chapa</label></div></div>
     <button class="btn" id="nestCalcular" data-edicao>${lst.plano?"Recalcular":"Calcular uso do material"}</button> <span class="muted" style="font-size:12px;">Usa primeiro os retalhos do Almoxarifado, depois barras/chapas inteiras. O que faltar aparece como &quot;a comprar&quot;.</span></div>`;
   if (lst.plano) {
@@ -4320,7 +4356,7 @@ function renderNesting(){
     const vl = document.getElementById("nestVincLote"); if (vl) vl.onchange = ()=>{ if (vl.value) { lst.loteId = parseInt(vl.value); saveDB(); renderNesting(); } };
     const bc = document.getElementById("nestCalcular"); if (bc) bc.onclick = ()=>{
       const g = i=>parseFloat(String(document.getElementById(i).value).replace(",","."));
-      lst.params = { kerfPerfil:g("nestKerfP")||0, kerfChapa:g("nestKerfC")||0, minSeg:g("nestMinSeg")||300, retMin:g("nestRetMin")||500, emendasMax:parseInt(document.getElementById("nestEmMax").value)||0, girar:document.getElementById("nestGirar").checked };
+      lst.params = { kerfPerfil:g("nestKerfP")||0, kerfChapa:g("nestKerfC")||0, minSeg:g("nestMinSeg")||300, retMin:g("nestRetMin")||500, emendasMax:parseInt(document.getElementById("nestEmMax").value)||0, minRep:Math.max(2,g("nestMinRep")||4), girar:document.getElementById("nestGirar").checked };
       bc.disabled = true; bc.textContent = "Calculando..."; setTimeout(()=>{ try { nestCalcular(lst); } catch(e) { console.error(e); alert("Falha no calculo: "+e.message); } renderNesting(); }, 30); };
     det.querySelectorAll("[data-nest-op]").forEach(r=>r.addEventListener("change", ()=>{ lst.escolhaPorMaterial = lst.escolhaPorMaterial||{}; lst.escolhaPorMaterial[r.dataset.nestOp] = parseInt(r.value); saveDB(); renderNesting(); }));
     const ba = document.getElementById("nestAprovar"); if (ba) ba.onclick = ()=>nestAprovar(lst);
