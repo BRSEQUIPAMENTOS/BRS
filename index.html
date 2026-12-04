@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 231 - 02/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 232 - 04/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 231 - 02/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 232 - 04/12/2026</p>
   </div>
 </div>
 
@@ -1458,7 +1458,8 @@
       <div class="tabpage" id="tab-novo-pedido" data-edicao>
         <div class="card">
           <div class="grid grid-4">
-            <div class="field"><label class="field-label">No Pedido (ate 4 digitos)</label><input type="number" id="pedNoPedido" min="0" max="9999" autocomplete="off"></div>
+            <div class="field"><label class="field-label">Tipo</label><select id="pedTipo"><option value="pedido">Pedido</option><option value="at">Assist&ecirc;ncia T&eacute;cnica</option></select></div>
+            <div class="field"><label class="field-label">No Pedido / No da AT (ate 4 digitos)</label><input type="number" id="pedNoPedido" min="0" max="9999" autocomplete="off"></div>
             <div class="field"><label class="field-label">Nome do Cliente</label><input type="text" id="pedCliente" autocomplete="off"></div>
             <div class="field"><label class="field-label">Data de Entrada</label><input type="text" id="pedDataEntrada"></div>
             <div class="field"><label class="field-label">Prazo do Pedido (dias)</label><input type="number" id="pedPrazo" min="1" value="45"></div>
@@ -1960,7 +1961,7 @@ function ligarPrazoLimite(prazoInp, limiteInp, getEntradaIso, entradaInp){
   atualiza();
 }
 function loteCombinaFiltroPedido(l, v){ if (!v) return true; if (v==="sem") return !l.pedidoId; return l.pedidoId==v; }
-function rotuloPedidoComCliente(p){ return p.noPedido + (p.cliente ? " - "+p.cliente : ""); }
+function rotuloPedidoComCliente(p){ return nPed(p) + (p.cliente ? " - "+p.cliente : ""); }
 
 /* =====================================================================
    ESTADO / PERSISTENCIA (localStorage)
@@ -2386,6 +2387,7 @@ function registrarRemovidos(chave, ids){
   if (lista.length > 500) lista.splice(0, lista.length - 500);
 }
 // remove da colecao e lembra os ids removidos (pra eles nao "ressuscitarem" numa mesclagem)
+function nPed(p){ return p ? (p.noPedido + (p.tipo==="at" ? " (AT)" : "")) : ""; }
 function removerDaColecao(chave, manter){
   const antes = (DB[chave]||[]).map(x=>x.id);
   DB[chave] = (DB[chave]||[]).filter(manter);
@@ -4131,7 +4133,7 @@ function nestSolicitacoes(){
     const lote = (DB.lotes||[]).find(l=>l.id===row.loteId); if (!lote || loteEstaEncerrado(lote)) continue;
     const lst = nestListaDoLote(lote.id); if (lst && lst.status==="aprovada") continue;
     const ped = getPedido(lote.pedidoId);
-    out.push({ lote, row, lista:lst, key:`nest:${lote.id}:${row.dataSolicitacao}`, titulo:"Nesting liberado para execucao", texto:`${ped?"Pedido "+ped.noPedido+" - ":""}Lote ${lote.noLote} - ${nomesEquipamentosLote(lote)}` });
+    out.push({ lote, row, lista:lst, key:`nest:${lote.id}:${row.dataSolicitacao}`, titulo:"Nesting liberado para execucao", texto:`${ped?"Pedido "+nPed(ped)+" - ":""}Lote ${lote.noLote} - ${nomesEquipamentosLote(lote)}` });
   }
   return out;
 }
@@ -4320,7 +4322,7 @@ function nestRenderDetalhe(lst){
   const statusPill = { importada:["Importada","var(--gray)"], calculada:["Calculada - aguardando aprovação","var(--warning)"], aprovada:["Aprovada","var(--ok)"] }[lst.status]||["-","var(--gray)"];
   let h = `<div class="card"><div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center;"><h3 style="margin:0;">Lista do Lote ${x(lst.loteNo)} <span class="muted" style="font-weight:400;">${x(lst.pedidoTxt||"")}</span></h3><div><span class="pill" style="background:${statusPill[1]};">${statusPill[0]}</span> <button class="btn secondary btn-sm" id="nestVoltar">&larr; Voltar</button></div></div>
    <div class="muted" style="font-size:12px; margin:4px 0 8px;">Arquivo ${x(lst.arquivo||"")} &middot; importado em ${new Date(lst.importadoEm).toLocaleString("pt-BR")} por ${x(nomeExibicao(lst.importadoPor||""))}${lote?` &middot; vinculado ao Lote ${x(lote.noLote)}`:""}</div>`;
-  if (!lst.loteId) h += `<div class="field" style="max-width:360px;" data-edicao><label class="field-label">Vincular a um lote do sistema</label><select id="nestVincLote"><option value="">Escolha...</option>${(DB.lotes||[]).filter(l=>!loteEstaEncerrado(l)).map(l=>`<option value="${l.id}">${(getPedido(l.pedidoId)||{}).noPedido?"Pedido "+getPedido(l.pedidoId).noPedido+" - ":""}Lote ${x(l.noLote)} - ${x(nomesEquipamentosLote(l))}</option>`).join("")}</select></div>`;
+  if (!lst.loteId) h += `<div class="field" style="max-width:360px;" data-edicao><label class="field-label">Vincular a um lote do sistema</label><select id="nestVincLote"><option value="">Escolha...</option>${(DB.lotes||[]).filter(l=>!loteEstaEncerrado(l)).map(l=>`<option value="${l.id}">${(getPedido(l.pedidoId)||{}).noPedido?"Pedido "+nPed(getPedido(l.pedidoId))+" - ":""}Lote ${x(l.noLote)} - ${x(nomesEquipamentosLote(l))}</option>`).join("")}</select></div>`;
   if ((lst.avisos||[]).length) h += `<div class="card" style="background:#FFF8E5; border-left:5px solid var(--warning);"><b>Confira:</b><br>${lst.avisos.map(x2=>x(x2)).join("<br>")}</div>`;
   h += `<details ${lst.status==="importada"?"open":""}><summary style="cursor:pointer; font-weight:700;">Lista organizada (${lst.materiais.length} materiais &middot; ${lst.totalPecas} pe&ccedil;as)</summary>`;
   for (const m of lst.materiais) h += `<div style="margin:8px 0;"><b>${x(m.descricao)}</b> <span class="muted">${x(m.codigo)} &middot; ${m.tipo==="chapa"?"chapa":"perfil/tubo"} &middot; ${m.totalPecas} p&ccedil;(s)</span><table style="font-size:12.5px;"><tr><th>Qtd</th><th>Comp. (mm)</th>${m.tipo==="chapa"?"<th>Larg. (mm)</th>":""}<th>C&oacute;digo da pe&ccedil;a</th><th>Descri&ccedil;&atilde;o</th></tr>` + m.pecas.map(p=>`<tr><td>${p.qtd}</td><td>${nestFmtMm(p.comp)}</td>${m.tipo==="chapa"?`<td>${p.larg?nestFmtMm(p.larg):"-"}</td>`:""}<td>${x(p.codPeca||"-")}</td><td>${x(p.descPeca||"-")}</td></tr>`).join("") + `</table></div>`;
@@ -4366,11 +4368,11 @@ function renderNesting(){
   // solicitacoes liberadas
   const sol = nestSolicitacoes();
   document.getElementById("nestSolic").innerHTML = sol.length ? `<table><tr><th>Lote</th><th>Pedido / equipamento</th><th>Liberado em</th><th>Situa&ccedil;&atilde;o</th><th></th></tr>` + sol.map(s=>{ const ped = getPedido(s.lote.pedidoId);
-    return `<tr><td><b>${x(s.lote.noLote)}</b></td><td>${ped?"Pedido "+x(ped.noPedido)+" - ":""}${x(nomesEquipamentosLote(s.lote))}</td><td>${almDataBR(s.row.dataSolicitacao)}</td><td>${s.lista?`<span class="pill" style="background:var(--warning);">lista importada</span>`:`<span class="pill" style="background:var(--danger);">aguardando lista</span>`}</td><td>${s.lista?`<button class="btn btn-sm" data-nest-abrir="${s.lista.id}">Abrir</button>`:`<span class="muted">importe a lista abaixo</span>`}</td></tr>`; }).join("") + `</table>` : '<p class="muted">Nenhuma solicita&ccedil;&atilde;o de Nesting liberada no momento. O PPCP libera em <b>Itens do Lote</b> (item &quot;Nesting&quot;).</p>';
+    return `<tr><td><b>${x(s.lote.noLote)}</b></td><td>${ped?"Pedido "+x(nPed(ped))+" - ":""}${x(nomesEquipamentosLote(s.lote))}</td><td>${almDataBR(s.row.dataSolicitacao)}</td><td>${s.lista?`<span class="pill" style="background:var(--warning);">lista importada</span>`:`<span class="pill" style="background:var(--danger);">aguardando lista</span>`}</td><td>${s.lista?`<button class="btn btn-sm" data-nest-abrir="${s.lista.id}">Abrir</button>`:`<span class="muted">importe a lista abaixo</span>`}</td></tr>`; }).join("") + `</table>` : '<p class="muted">Nenhuma solicita&ccedil;&atilde;o de Nesting liberada no momento. O PPCP libera em <b>Itens do Lote</b> (item &quot;Nesting&quot;).</p>';
   // listas
   const ls = DB.nestingListas.slice().sort((a,b)=>b.id-a.id);
   document.getElementById("nestHist").innerHTML = ls.length ? `<table><tr><th>Lote</th><th>Pedido</th><th>Importada em</th><th>Materiais</th><th>Pe&ccedil;as</th><th>Status</th><th></th></tr>` + ls.map(z=>`<tr><td><b>${x(z.loteNo)}</b></td><td>${x(z.pedidoTxt||"")}</td><td>${new Date(z.importadoEm).toLocaleDateString("pt-BR")}</td><td>${z.materiais.length}</td><td>${z.totalPecas}</td><td>${z.status==="aprovada"?'<span class="pill" style="background:var(--ok);">aprovada</span>':z.status==="calculada"?'<span class="pill" style="background:var(--warning);">calculada</span>':'<span class="pill" style="background:var(--gray);">importada</span>'}</td><td><button class="btn btn-sm" data-nest-abrir="${z.id}">Abrir</button> <button class="acao-icon danger" data-nest-del="${z.id}" data-edicao title="Excluir">&#128465;</button></td></tr>`).join("") + `</table>` : '<p class="muted">Nenhuma lista importada ainda.</p>';
-  document.getElementById("nestImpLote").innerHTML = '<option value="">Detectar pelo n&uacute;mero do lote da lista</option>' + (DB.lotes||[]).filter(l=>!loteEstaEncerrado(l)).map(l=>`<option value="${l.id}">${(getPedido(l.pedidoId)||{}).noPedido?"Pedido "+getPedido(l.pedidoId).noPedido+" - ":""}Lote ${x(l.noLote)} - ${x(nomesEquipamentosLote(l))}</option>`).join("");
+  document.getElementById("nestImpLote").innerHTML = '<option value="">Detectar pelo n&uacute;mero do lote da lista</option>' + (DB.lotes||[]).filter(l=>!loteEstaEncerrado(l)).map(l=>`<option value="${l.id}">${(getPedido(l.pedidoId)||{}).noPedido?"Pedido "+nPed(getPedido(l.pedidoId))+" - ":""}Lote ${x(l.noLote)} - ${x(nomesEquipamentosLote(l))}</option>`).join("");
   document.getElementById("nestImpBtn").onclick = ()=>nestImportarArquivo(document.getElementById("nestArquivo").files[0]);
   document.getElementById("nestRespIn").value = (DB.nestingResp||[]).join(", ");
   document.getElementById("nestRespSalvar").onclick = ()=>{ DB.nestingResp = document.getElementById("nestRespIn").value.split(/[,;\s]+/).map(s=>s.trim()).filter(Boolean); saveDB(); mostrarAviso("Responsáveis pelo Nesting salvos."); renderNesting(); };
@@ -4415,7 +4417,7 @@ function gpDadosSetor(id){
   } else if (id==="expedicao") {
     const cs = (DB.cargasExpedicao||[]).filter(c=>(c.itens||[]).length); const semData = cs.filter(c=>!c.data); const prox = cs.filter(c=>c.data && c.data>=hojeISO).sort((a,b)=>a.data.localeCompare(b.data));
     chips.push(gpChip("Cargas", cs.length), gpChip("Sem data", semData.length, semData.length?"var(--warning)":""), gpChip("Próximas", prox.length));
-    prox.slice(0,4).forEach(c=>{ const p = getPedido(c.pedidoId); linhas.push(gpLinha("var(--info)", `Carga ${isoParaBR(c.data)} - ${p?"Pedido "+x(p.noPedido):""} (${c.itens.length} item(ns))`)); });
+    prox.slice(0,4).forEach(c=>{ const p = getPedido(c.pedidoId); linhas.push(gpLinha("var(--info)", `Carga ${isoParaBR(c.data)} - ${p?"Pedido "+x(nPed(p)):""} (${c.itens.length} item(ns))`)); });
   } else if (id==="gestao") {
     const mine = atvAcompMinhasGestor().filter(a=>!a.concluida); const atr = mine.filter(a=>a.prazo && a.prazo<hojeISO);
     chips.push(gpChip("Minhas atividades", mine.length), gpChip("Atrasadas", atr.length, atr.length?"var(--danger)":""), gpChip("Cadastros p/ aprovar", contarPerfisPendentes(), contarPerfisPendentes()?"var(--warning)":""));
@@ -4646,7 +4648,7 @@ function colunaKanbanPorNomeItem(nome){
 function renderKanban(){
   const filtroSel = document.getElementById("kanbanFiltroPedido");
   const prevFiltro = filtroSel.value;
-  filtroSel.innerHTML = '<option value="">(todos os pedidos)</option>' + pedidosComLoteAtivo().map(p=>`<option value="${p.id}">${p.noPedido}</option>`).join("");
+  filtroSel.innerHTML = '<option value="">(todos os pedidos)</option>' + pedidosComLoteAtivo().map(p=>`<option value="${p.id}">${nPed(p)}</option>`).join("");
   if ([...filtroSel.options].some(o=>o.value===prevFiltro)) filtroSel.value = prevFiltro;
   filtroSel.onchange = popularKanbanFiltroLote;
   popularKanbanFiltroLote();
@@ -4740,7 +4742,7 @@ function renderKanbanBoard(){
             ${rotuloTopo?`<div style="font-size:9px; font-weight:700; color:${corRotulo}; text-transform:uppercase; margin-bottom:2px;">${rotuloTopo}</div>`:''}
             <strong style="font-size:11.5px;">${escaparHtmlPerfil(nomeItem)}</strong>
             <div style="font-size:10.5px; margin-top:2px; color:var(--primary-dark);">${origem.tipo==="peca"?"Peca/Conjunto Avulso":"Equipamento"}: <strong>${escaparHtmlPerfil(origem.nome)}</strong>${origem.qtd>1?` (${origem.qtd} un.)`:""}</div>
-            <div class="muted" style="font-size:10px; margin-top:1px;">Pedido ${pedido?escaparHtmlPerfil(String(pedido.noPedido)):"-"} - Lote ${escaparHtmlPerfil(String(lote.noLote))}${origem.itemPedido?` - Item ${escaparHtmlPerfil(String(origem.itemPedido))} do pedido`:""}</div>
+            <div class="muted" style="font-size:10px; margin-top:1px;">Pedido ${pedido?escaparHtmlPerfil(String(nPed(pedido))):"-"} - Lote ${escaparHtmlPerfil(String(lote.noLote))}${origem.itemPedido?` - Item ${escaparHtmlPerfil(String(origem.itemPedido))} do pedido`:""}</div>
             <div class="kb-pill" style="margin-top:3px;">${pill(status)}</div>
           </div>`;
         }).join("") || '<p class="muted" style="font-size:12px;">Nenhum item.</p>'}
@@ -4826,7 +4828,7 @@ function renderPainel(){
     for (const r of lotesAbertos) {
       const pedido = getPedido(r.lote.pedidoId);
       const diasTxt = (r.dias!==null && r.dias!==undefined) ? (r.dias<0 ? `<span style="color:var(--danger); font-weight:700;">${r.dias}</span>` : r.dias) : "-";
-      htmlTab += `<tr class="linha-clicavel" data-goto-lote="${r.lote.id}"><td>${escaparHtmlPerfil(r.lote.noLote)}</td><td>${pedido?escaparHtmlPerfil(String(pedido.noPedido)):"-"}</td><td>${pedido&&pedido.cliente?escaparHtmlPerfil(String(pedido.cliente)):"-"}</td><td>${escaparHtmlPerfil(nomesEquipEPecasLote(r.lote))}</td><td>${pill(r.status,LOTE_STATUS_COLORS)}</td><td>${itensProblemaDashHtml(r.itensProblema)}</td><td>${r.proxima?fmtBR(r.proxima):"-"}</td><td>${diasTxt}</td></tr>`;
+      htmlTab += `<tr class="linha-clicavel" data-goto-lote="${r.lote.id}"><td>${escaparHtmlPerfil(r.lote.noLote)}</td><td>${pedido?escaparHtmlPerfil(String(nPed(pedido))):"-"}</td><td>${pedido&&pedido.cliente?escaparHtmlPerfil(String(pedido.cliente)):"-"}</td><td>${escaparHtmlPerfil(nomesEquipEPecasLote(r.lote))}</td><td>${pill(r.status,LOTE_STATUS_COLORS)}</td><td>${itensProblemaDashHtml(r.itensProblema)}</td><td>${r.proxima?fmtBR(r.proxima):"-"}</td><td>${diasTxt}</td></tr>`;
     }
     htmlTab += "</table>";
     tabelaLotesEl.innerHTML = htmlTab;
@@ -4851,8 +4853,8 @@ function renderTabelaPedidosFinalizados(){
     const nomesDe = lote=>[...(lote.equipamentoIds||[]).map(id=>{const e=getEquipamento(id); return e?e.nome:"?";}), ...DB.pecasAvulsas.filter(pe=>pe.loteId===lote.id).map(pe=>pe.nome)].join(", ") || "-";
     return `<div class="lote-card" style="border-left-color:var(--ok);">
       <div class="lote-card-principal">
-        <span class="ordem-badge" title="Numero do pedido">${p.noPedido}</span>
-        <span class="no-lote">Pedido ${p.noPedido}</span>
+        <span class="ordem-badge" title="Numero do pedido">${nPed(p)}</span>
+        <span class="no-lote">${p.tipo==="at"?"Assist. T&eacute;cnica":"Pedido"} ${p.noPedido}</span>${p.tipo==="at"?'<span class="pill" style="background:#7B1FA2;">AT</span>':""}
         <span class="equip">${escaparHtmlPerfil(p.cliente||"-")}</span>
         <span class="pill" style="background:var(--ok);">Finalizado</span>
         <span class="pill" style="background:var(--gray);">${lotesDoPedido.length} lote(s)</span>
@@ -4936,10 +4938,11 @@ function renderPedidos(){
     const msgEl = document.getElementById("criarPedidoMsg");
     msgEl.innerHTML = "";
     if (isNaN(noPedido) || noPedido < 0 || noPedido > 9999) { msgEl.innerHTML = '<span style="color:var(--danger)">No Pedido deve ter ate 4 digitos (0 a 9999).</span>'; return; }
-    if (DB.pedidos.some(p=>p.noPedido===noPedido)) { msgEl.innerHTML = `<span style="color:var(--danger)">Ja existe um Pedido ${noPedido}.</span>`; return; }
+    const tipoNovo = document.getElementById("pedTipo").value==="at" ? "at" : "pedido";
+    if (DB.pedidos.some(p=>p.noPedido===noPedido && (p.tipo==="at")===(tipoNovo==="at"))) { msgEl.innerHTML = `<span style="color:var(--danger)">Ja existe ${tipoNovo==="at"?"uma Assistencia Tecnica":"um Pedido"} ${noPedido}.</span>`; return; }
 
     const pedido = {
-      id: DB.seq.pedido++, noPedido,
+      id: DB.seq.pedido++, noPedido, tipo: tipoNovo,
       cliente: document.getElementById("pedCliente").value.trim() || null,
       dataEntrada: getDateValue(document.getElementById("pedDataEntrada")),
       prazoPedido: parseInt(document.getElementById("pedPrazo").value) || null,
@@ -4947,9 +4950,9 @@ function renderPedidos(){
       rede: document.getElementById("pedRede").value || null,
     };
     DB.pedidos.push(pedido);
-    logAcompanhamento("adicionado","Pedido",`Pedido ${noPedido} adicionado${pedido.cliente?" ("+pedido.cliente+")":""}.`, pedido.id);
+    logAcompanhamento("adicionado",tipoNovo==="at"?"Assistencia Tecnica":"Pedido",`${tipoNovo==="at"?"Assistencia Tecnica":"Pedido"} ${noPedido} adicionad${tipoNovo==="at"?"a":"o"}${pedido.cliente?" ("+pedido.cliente+")":""}.`, pedido.id);
     saveDB();
-    msgEl.innerHTML = `<span style="color:var(--ok)">Pedido ${noPedido} criado!</span>`;
+    msgEl.innerHTML = `<span style="color:var(--ok)">${tipoNovo==="at"?"Assistencia Tecnica":"Pedido"} ${noPedido} criad${tipoNovo==="at"?"a":"o"}!</span>`;
     document.getElementById("pedNoPedido").value = "";
     document.getElementById("pedCliente").value = "";
     document.getElementById("pedRede").value = "";
@@ -4973,8 +4976,8 @@ function renderPedidos(){
       const q = v=>String(v==null?"":v).replace(/"/g,"&quot;");
       html += `<div class="lote-card" data-linha-pedido="${p.id}" style="border-left-color:var(--primary);">
         <div class="lote-card-principal">
-          <span class="ordem-badge" title="Numero do pedido">${p.noPedido}</span>
-          <span class="no-lote">Pedido ${p.noPedido}</span>
+          <span class="ordem-badge" title="Numero do pedido">${nPed(p)}</span>
+          <span class="no-lote">${p.tipo==="at"?"Assist. T&eacute;cnica":"Pedido"} ${p.noPedido}</span>${p.tipo==="at"?'<span class="pill" style="background:#7B1FA2;">AT</span>':""}
           <span class="equip">${escaparHtmlPerfil(p.cliente||"-")}</span>
           <span class="pill" style="background:var(--primary);">${nAtivos} lote(s) ativo(s)</span>
           ${nEnc?`<span class="pill" style="background:var(--gray);">${nEnc} encerrado(s)</span>`:""}
@@ -4986,9 +4989,10 @@ function renderPedidos(){
         </div>
         <div class="lote-max" data-pedido-max="${p.id}">
         ${editando ? `<div class="lote-edit">
-          <div style="font-weight:700; font-size:13px; margin-bottom:6px;">Editando o Pedido ${p.noPedido} <span class="muted" style="font-weight:400;">- use &#10003; para validar ou &#10005; para reprovar (no topo do pedido)</span></div>
+          <div style="font-weight:700; font-size:13px; margin-bottom:6px;">Editando o Pedido ${nPed(p)} <span class="muted" style="font-weight:400;">- use &#10003; para validar ou &#10005; para reprovar (no topo do pedido)</span></div>
           <div class="grid grid-4">
-            <label style="font-size:12px; font-weight:600;">No Pedido<br><input type="number" min="0" max="9999" data-pf="noPedido" value="${p.noPedido}" style="width:90px;"></label>
+            <label style="font-size:12px; font-weight:600;">Tipo<br><select data-pf="tipo"><option value="pedido" ${p.tipo==="at"?"":"selected"}>Pedido</option><option value="at" ${p.tipo==="at"?"selected":""}>Assist&ecirc;ncia T&eacute;cnica</option></select></label>
+            <label style="font-size:12px; font-weight:600;">No Pedido / No da AT<br><input type="number" min="0" max="9999" data-pf="noPedido" value="${p.noPedido}" style="width:90px;"></label>
             <label style="font-size:12px; font-weight:600;">Cliente<br><input type="text" data-pf="cliente" value="${q(p.cliente)}" style="width:100%;"></label>
             <label style="font-size:12px; font-weight:600;">Data de Entrada<br><input type="text" class="date-mask" data-pf="dataEntrada" data-iso-inicial="${p.dataEntrada||""}" style="width:120px;"></label>
             <label style="font-size:12px; font-weight:600;">Prazo (dias)<br><input type="number" min="1" data-pf="prazoPedido" value="${p.prazoPedido||""}" style="width:90px;"></label>
@@ -5039,8 +5043,8 @@ function renderPedidos(){
         const p = DB.pedidos.find(pd=>pd.id===id);
         const nLotes = DB.lotes.filter(l=>l.pedidoId===id).length;
         if (nLotes > 0) { alert(`Este pedido tem ${nLotes} lote(s) vinculado(s). Exclua ou reatribua esses lotes antes de excluir o pedido.`); return; }
-        if (!confirm(`Excluir o Pedido ${p.noPedido}?`)) return;
-        logAcompanhamento("excluido","Pedido",`Pedido ${p.noPedido} excluido${p.cliente?" ("+p.cliente+")":""}.`, id);
+        if (!confirm(`Excluir o Pedido ${nPed(p)}?`)) return;
+        logAcompanhamento("excluido","Pedido",`Pedido ${nPed(p)} excluido${p.cliente?" ("+p.cliente+")":""}.`, id);
         removerDaColecao("atividadesAcomp", a=>a.pedidoId!==id);
         DB.pedidos = DB.pedidos.filter(pd=>pd.id!==id);
         DB.statusPedido = DB.statusPedido.filter(s=>s.pedidoId!==id);
@@ -5057,9 +5061,10 @@ function renderPedidos(){
         const linha = document.querySelector(`[data-linha-pedido="${id}"]`);
         const p = DB.pedidos.find(pd=>pd.id===id);
         const novoNoPedido = parseInt(linha.querySelector('[data-pf="noPedido"]').value);
+        const novoTipo = linha.querySelector('[data-pf="tipo"]').value==="at" ? "at" : "pedido";
         if (isNaN(novoNoPedido) || novoNoPedido < 0 || novoNoPedido > 9999) { alert("No Pedido deve ter ate 4 digitos (0 a 9999)."); return; }
-        if (DB.pedidos.some(pd=>pd.noPedido===novoNoPedido && pd.id!==id)) { alert(`Ja existe um Pedido ${novoNoPedido}.`); return; }
-        p.noPedido = novoNoPedido;
+        if (DB.pedidos.some(pd=>pd.noPedido===novoNoPedido && (pd.tipo==="at")===(novoTipo==="at") && pd.id!==id)) { alert(`Ja existe ${novoTipo==="at"?"uma Assistencia Tecnica":"um Pedido"} ${novoNoPedido}.`); return; }
+        p.noPedido = novoNoPedido; p.tipo = novoTipo;
         p.cliente = linha.querySelector('[data-pf="cliente"]').value.trim() || null;
         p.dataEntrada = getDateValue(linha.querySelector('[data-pf="dataEntrada"]'));
         p.prazoPedido = parseInt(linha.querySelector('[data-pf="prazoPedido"]').value) || null;
@@ -5085,7 +5090,7 @@ function populateEquipamentoSelects(){
 
 function populatePedidoSelect(){
   const sel = document.getElementById("loteePedidoSelect");
-  sel.innerHTML = '<option value="">- sem pedido vinculado -</option>' + pedidosAbertos().map(p=>`<option value="${p.id}">${p.noPedido} (entrada ${p.dataEntrada?fmtBR(parseDate(p.dataEntrada)):"-"})</option>`).join("");
+  sel.innerHTML = '<option value="">- sem pedido vinculado -</option>' + pedidosAbertos().map(p=>`<option value="${p.id}">${nPed(p)} (entrada ${p.dataEntrada?fmtBR(parseDate(p.dataEntrada)):"-"})</option>`).join("");
 }
 
 let edicaoLoteId = null;
@@ -5099,7 +5104,7 @@ let tempPecaAvulsaSeq = 1;
 
 function rotuloLoteComPedido(l){
   const ped = getPedido(l.pedidoId);
-  return `Lote ${l.noLote} - ${ped?("Pedido "+ped.noPedido+(ped.cliente?" ("+ped.cliente+")":"")):"sem pedido"}`;
+  return `Lote ${l.noLote} - ${ped?("Pedido "+nPed(ped)+(ped.cliente?" ("+ped.cliente+")":"")):"sem pedido"}`;
 }
 function lotesOrdenadosPorPedido(lista){
   return lista.slice().sort((a,b)=>{
@@ -5151,7 +5156,7 @@ function renderLotesEncerrados(){
     if (ultimo !== l.pedidoId) {
       ultimo = l.pedidoId;
       const n = lotes.filter(x=>x.pedidoId===l.pedidoId).length;
-      html += `<div class="lote-grupo-pedido"><span>${ped?"Pedido "+ped.noPedido:"Lotes sem pedido"}${ped&&ped.cliente?" - "+escaparHtmlPerfil(ped.cliente):""}</span><small>${n} lote(s) encerrado(s)</small></div>`;
+      html += `<div class="lote-grupo-pedido"><span>${ped?"Pedido "+nPed(ped):"Lotes sem pedido"}${ped&&ped.cliente?" - "+escaparHtmlPerfil(ped.cliente):""}</span><small>${n} lote(s) encerrado(s)</small></div>`;
     }
     const an = calcularDataLimiteLote(l);
     const conc = dataConclusaoLote(l);
@@ -5180,7 +5185,7 @@ function renderLotesEncerrados(){
     html += `<div class="lote-card enc">
       <div class="lote-card-principal">
         <span class="ordem-badge">${fmtOrdem(l.ordem)}</span>
-        <span class="no-lote">${(getPedido(l.pedidoId)||{}).noPedido?`<small>Pedido ${getPedido(l.pedidoId).noPedido} - </small>`:""}Lote ${l.noLote}</span>
+        <span class="no-lote">${(getPedido(l.pedidoId)||{}).noPedido?`<small>Pedido ${nPed(getPedido(l.pedidoId))} - </small>`:""}Lote ${l.noLote}</span>
         <span class="equip">${nomesEquipamentosLote(l)}</span>
         ${res}
         <div class="acoes-cell"><button class="btn" data-reabrir-lote="${l.id}" title="Volta o lote para Lotes Ativos">&#8630; Retornar para Lotes Ativos</button></div>
@@ -5434,7 +5439,7 @@ function renderLotes(){
       id: DB.seq.lote++, pedidoId, noLote, ordem: proximaOrdemLote(pedidoId), prazoDias: null, pausas: [], equipamentoIds, itensPedidoPorEquip, descricoesPorEquip, quantidadesPorEquip, custosEstimadosPorEquip,
     };
     DB.lotes.push(lote);
-    { const pdL = getPedido(pedidoId); logAcompanhamento("adicionado","Lote",`Lote ${noLote} adicionado${pdL?" ao Pedido "+pdL.noPedido:""}.`, pedidoId); }
+    { const pdL = getPedido(pedidoId); logAcompanhamento("adicionado","Lote",`Lote ${noLote} adicionado${pdL?" ao Pedido "+nPed(pdL):""}.`, pedidoId); }
     const novasLinhasLote = [];
     for (const {itemId, prazoOverride, prerequisitosOverride, levantarCusto} of selecionados) { const nl = {id:DB.seq.itemLote++, loteId:lote.id, itemId, dataSolicitacao:null, dataReal:null, prazoOverride, prerequisitosOverride, levantarCusto}; DB.itensLote.push(nl); novasLinhasLote.push(nl); }
     limparCacheCalc(); engCriarTarefasDoPpcp(lote, novasLinhasLote);
@@ -5490,7 +5495,7 @@ function renderLotes(){
     DB.pecasAvulsas = DB.pecasAvulsas.filter(p=>p.loteId!==loteId);
     for (const carga of DB.cargasExpedicao) carga.itens = carga.itens.filter(it=>it.loteId!==loteId);
     removerDaColecao("checklistInstancias", c=>c.loteId!==loteId);
-    { const pdL = getPedido(lote.pedidoId); logAcompanhamento("excluido","Lote",`Lote ${lote.noLote} excluido${pdL?" do Pedido "+pdL.noPedido:""}.`, lote.pedidoId); }
+    { const pdL = getPedido(lote.pedidoId); logAcompanhamento("excluido","Lote",`Lote ${lote.noLote} excluido${pdL?" do Pedido "+nPed(pdL):""}.`, lote.pedidoId); }
     removerDaColecao("atividadesAcomp", a=>a.loteId!==loteId);
     { const gidL = lote.grupoAcomp; if (gidL) { delete lote.grupoAcomp; if (DB.lotes.filter(l=>l.grupoAcomp===gidL && l.id!==loteId).length < 2) desagruparAcomp(gidL); } }
     DB.lotes = DB.lotes.filter(l=>l.id!==loteId);
@@ -5534,7 +5539,7 @@ function renderLotes(){
       return equipamentosOrdenados().map(e=>`<option value="${e.id}" ${e.id===selecionadoId?"selected":""}>${e.nome}</option>`).join("");
     }
     function opcoesPedidoPara(selecionadoId){
-      return pedidosAbertos(selecionadoId).map(p=>`<option value="${p.id}" ${p.id===selecionadoId?"selected":""}>${p.noPedido}</option>`).join("");
+      return pedidosAbertos(selecionadoId).map(p=>`<option value="${p.id}" ${p.id===selecionadoId?"selected":""}>${nPed(p)}</option>`).join("");
     }
 
     if (!lotesFiltrados.length) {
@@ -5570,7 +5575,7 @@ function renderLotes(){
           const nLotesPed = lotesFiltrados.filter(x=>x.pedidoId===lote.pedidoId).length;
           const entPed = pedido && pedido.dataEntrada ? parseDate(pedido.dataEntrada) : null;
           const entregaPed = entPed && pedido.prazoPedido ? addPrazo(entPed, pedido.prazoPedido) : null;
-          html += `<div class="lote-grupo-pedido"><span>${pedido?"Pedido "+pedido.noPedido:"Lotes sem pedido"}${pedido&&pedido.cliente?" - "+escaparHtmlPerfil(pedido.cliente):""}</span>
+          html += `<div class="lote-grupo-pedido"><span>${pedido?"Pedido "+nPed(pedido):"Lotes sem pedido"}${pedido&&pedido.cliente?" - "+escaparHtmlPerfil(pedido.cliente):""}</span>
             <small>Cor: ${pedido?(pedido.cor||"-"):"-"}</small>
             <small>Entrada: ${entPed?fmtBR(entPed):"-"}</small>
             <small>Prazo do pedido: ${pedido&&pedido.prazoPedido?pedido.prazoPedido+" dias":"-"}</small>
@@ -5583,7 +5588,7 @@ function renderLotes(){
         html += `<div class="lote-card" data-linha-lote="${lote.id}" style="border-left-color:${corStatus};">
           <div class="lote-card-principal lote-clicavel" data-abrir-lote="${lote.id}" title="Clique para abrir ou minimizar os detalhes deste lote">
             <span class="ordem-badge" title="Ordem de desenvolvimento neste pedido">${fmtOrdem(lote.ordem)}</span>
-            <span class="no-lote">${(getPedido(lote.pedidoId)||{}).noPedido?`<small>Pedido ${getPedido(lote.pedidoId).noPedido} - </small>`:""}Lote ${lote.noLote}</span>
+            <span class="no-lote">${(getPedido(lote.pedidoId)||{}).noPedido?`<small>Pedido ${nPed(getPedido(lote.pedidoId))} - </small>`:""}Lote ${lote.noLote}</span>
             <span class="equip">${nomesEquipamentosLote(lote)}</span>
             ${pill(status,LOTE_STATUS_COLORS)} ${tagsAtrasoHtml(tipos)} ${lotePausadoAgora(lote)?'<span class="pill" style="background:#455A64;">PAUSADO</span>':''}
             <span class="ver-itens" data-chevron-lote="${lote.id}">${lotesMaxAbertos.has(lote.id)?"&#9662; Minimizar":"&#9656; Abrir"}</span>
@@ -5723,7 +5728,7 @@ function renderLotes(){
         if (novo===antigo) return;
         if (DB.lotes.some(l=>l.id!==lote.id && String(l.noLote)===novo)) { alert("Ja existe um Lote com o numero '"+novo+"'."); inp.value = antigo; return; }
         lote.noLote = novo;
-        try { const pdL = getPedido(lote.pedidoId); logAcompanhamento("alterado","Lote",`No do Lote alterado de ${antigo} para ${novo}${pdL?" (Pedido "+pdL.noPedido+")":""}.`, lote.pedidoId); } catch(e){}
+        try { const pdL = getPedido(lote.pedidoId); logAcompanhamento("alterado","Lote",`No do Lote alterado de ${antigo} para ${novo}${pdL?" (Pedido "+nPed(pdL)+")":""}.`, lote.pedidoId); } catch(e){}
         limparCacheCalc(); saveDB(); renderTabelaLotes(); try { popularSelLote(); } catch(e){}
       });
     });
@@ -6856,7 +6861,7 @@ function renderCustos(){
   const filtroEquipPeca = document.getElementById("custoEquipPecaFiltro");
 
   const prevPedido = filtroPedido.value;
-  filtroPedido.innerHTML = '<option value="">(todos os pedidos)</option>' + pedidosAbertos().map(p=>`<option value="${p.id}">${p.noPedido}</option>`).join("");
+  filtroPedido.innerHTML = '<option value="">(todos os pedidos)</option>' + pedidosAbertos().map(p=>`<option value="${p.id}">${nPed(p)}</option>`).join("");
   if (prevPedido) filtroPedido.value = prevPedido;
 
   function popularFiltroLote(){
@@ -6996,7 +7001,7 @@ function renderCustosBody(){
         <span class="ver-itens">${aberto?"&#9650; Minimizar":"&#9660; Abrir custos"}</span>
       </div>
       <div class="lote-janela">
-        <span>Pedido <b>${pedidoSel?escaparHtmlPerfil(String(pedidoSel.noPedido)):"-"}</b></span>
+        <span>Pedido <b>${pedidoSel?escaparHtmlPerfil(String(nPed(pedidoSel))):"-"}</b></span>
         <span>Custo estimado <b>${fmtBRL(estimado)}</b></span>
         <span>Custo teorico <b>${fmtBRL(teorico)}</b></span>
         <span>Diferenca <b style="color:${teorico>estimado&&estimado>0?"var(--danger,#B3261E)":"inherit"}">${fmtBRL(teorico-estimado)}</b></span>
@@ -7282,7 +7287,7 @@ function renderGantt(){
   const selEquipPeca = document.getElementById("equipPecaGanttSelect");
 
   const prevPedido = selPedido.value;
-  selPedido.innerHTML = '<option value="">(todos os pedidos)</option>' + pedidosComLoteAtivo().map(p=>`<option value="${p.id}">${p.noPedido}</option>`).join("");
+  selPedido.innerHTML = '<option value="">(todos os pedidos)</option>' + pedidosComLoteAtivo().map(p=>`<option value="${p.id}">${nPed(p)}</option>`).join("");
   if ([...selPedido.options].some(o=>o.value===prevPedido)) selPedido.value = prevPedido;
 
   function popularEquipPeca(){
@@ -7330,7 +7335,7 @@ function renderGanttBody(){
     const pedido = getPedido(lote.pedidoId);
     const {prazoLote} = calcularDataLimiteLote(lote);
     document.getElementById("ganttResumo").innerHTML =
-      `<div class="card"><div class="muted">Pedido</div><strong>${pedido?pedido.noPedido:"-"}</strong></div>`+
+      `<div class="card"><div class="muted">Pedido</div><strong>${pedido?nPed(pedido):"-"}</strong></div>`+
       `<div class="card"><div class="muted">Lote</div><strong>${lote.noLote}</strong></div>`+
       `<div class="card"><div class="muted">Equipamento/Peca</div><strong>${nomeEq}${DB.pecasAvulsas.some(p=>p.loteId===lote.id)?(nomeEq!=="-"?" + ":"")+DB.pecasAvulsas.filter(p=>p.loteId===lote.id).map(p=>p.nome).join(", "):""}</strong></div>`;
   } else {
@@ -7613,7 +7618,7 @@ function renderProducao(){
     if (!visiveis.length) continue;
     const pedido = getPedido(lote.pedidoId);
     const dl = calcularDataLimiteLote(lote);
-    html += `<div class="card"><h3 style="margin:0 0 2px;">Lote ${escaparHtmlPerfil(String(lote.noLote))} <span class="muted" style="font-weight:500; font-size:13px;">- ${pedido?("Pedido "+escaparHtmlPerfil(String(pedido.noPedido))+(pedido.cliente?" ("+escaparHtmlPerfil(pedido.cliente)+")":"")):"sem pedido"} - ${escaparHtmlPerfil(nomesEquipamentosLote(lote))}</span></h3>
+    html += `<div class="card"><h3 style="margin:0 0 2px;">Lote ${escaparHtmlPerfil(String(lote.noLote))} <span class="muted" style="font-weight:500; font-size:13px;">- ${pedido?("Pedido "+escaparHtmlPerfil(String(nPed(pedido)))+(pedido.cliente?" ("+escaparHtmlPerfil(pedido.cliente)+")":"")):"sem pedido"} - ${escaparHtmlPerfil(nomesEquipamentosLote(lote))}</span></h3>
       <div class="muted" style="font-size:12px;">Limite de entrega do lote: <b>${dl.dataLimite?fmtBR(dl.dataLimite):"-"}</b></div>`;
     for (const sec of PROD_SECOES) {
       const grupo = visiveis.filter(x=>x.sec===sec.id).sort((a,b)=>(rankEtapaItem(a.nome)-rankEtapaItem(b.nome)) || a.nome.localeCompare(b.nome));
@@ -8970,7 +8975,7 @@ function ctxTextoAtv(a){
   const ped = a.pedidoId ? DB.pedidos.find(p=>p.id===a.pedidoId) : null;
   const lot = a.loteId ? DB.lotes.find(l=>l.id===a.loteId) : null;
   const partes = [];
-  if (!a.pedidoId) partes.push("Sem pedido"); else partes.push("Pedido "+(ped?ped.noPedido:"?"));
+  if (!a.pedidoId) partes.push("Sem pedido"); else partes.push("Pedido "+(ped?nPed(ped):"?"));
   if (lot) partes.push("Lote "+lot.noLote);
   if (a.grupoId) partes.push("Lotes "+nomesGrupoAcomp(a.grupoId)+" (agrupados)");
   if (a.grupoItemId) partes.push(nomesGrupoItem(a.grupoItemId)+" (agrupados)");
@@ -9251,7 +9256,7 @@ function renderAcompanhamento(){
       tit("Observacoes")+(obsH.map(entH).join("")||vazio)+
       (stH.length?tit("Registros de status (anteriores)")+stH.map(entH).join(""):"")+
       tit("Movimentacoes do sistema")+(sisH.map(entH).join("")||vazio), 1);
-    html += detalhesAcomp("p"+p.id, `${seta} Pedido ${p.noPedido}${p.cliente?" - "+escAttrAcomp(p.cliente):""} <span class="muted" style="font-weight:400;">- limite: ${lim}${p.rede?" - rede: "+escAttrAcomp(p.rede):""} - ${lotes.length} lote(s) - ${nAbertas} atividade(s) aberta(s)</span>`, corpo, 0);
+    html += detalhesAcomp("p"+p.id, `${seta} Pedido ${nPed(p)}${p.cliente?" - "+escAttrAcomp(p.cliente):""} <span class="muted" style="font-weight:400;">- limite: ${lim}${p.rede?" - rede: "+escAttrAcomp(p.rede):""} - ${lotes.length} lote(s) - ${nAbertas} atividade(s) aberta(s)</span>`, corpo, 0);
   }
   if (!html) html = '<div class="card"><p class="muted">Nenhum pedido aberto.</p></div>';
   // atividades sem pedido
@@ -9358,7 +9363,7 @@ function renderAcompanhamento(){
       const pedidoId = editando ? reg.pedidoId : (ped ? id : lote.pedidoId);
       const pd = DB.pedidos.find(x=>x.id===pedidoId);
       abrirModalAcomp(editando?"Editar observacao":"Nova observacao", `<div data-obsform data-pedido="${pedidoId}" data-lote="${lote?lote.id:""}" data-reg="${editando?reg.id:""}">
-        <p class="muted" style="margin-top:0;">${pd?"Pedido "+pd.noPedido:""}${lote?" - Lote "+escAttrAcomp(lote.noLote):""}${editando&&reg.grupoId?" - Lotes "+escAttrAcomp(nomesGrupoAcomp(reg.grupoId))+" (agrupados)":""}${editando&&reg.grupoItemId?" - "+escAttrAcomp(nomesGrupoItem(reg.grupoItemId))+" (agrupados)":""}</p>
+        <p class="muted" style="margin-top:0;">${pd?"Pedido "+nPed(pd):""}${lote?" - Lote "+escAttrAcomp(lote.noLote):""}${editando&&reg.grupoId?" - Lotes "+escAttrAcomp(nomesGrupoAcomp(reg.grupoId))+" (agrupados)":""}${editando&&reg.grupoItemId?" - "+escAttrAcomp(nomesGrupoItem(reg.grupoItemId))+" (agrupados)":""}</p>
         <div class="field"><label class="field-label">Data da observacao</label><input type="date" data-o="data" value="${editando&&reg.dataObs?reg.dataObs:fmtISO(hojeUTC())}" style="width:auto;"></div>
         <div class="field"><label class="field-label">Observacao</label><textarea rows="4" data-o="texto">${editando?escAttrAcomp(reg.texto):""}</textarea></div>
         <button type="button" class="btn btn-sm" data-acao="obs-salvar">Salvar</button>${editando?` <button type="button" class="btn secondary btn-sm" data-acao="hist-excluir" data-id="${reg.id}" style="color:var(--danger);">Excluir observacao</button>`:""} <span class="muted" data-obsmsg style="font-size:12px;"></span></div>`);
@@ -9578,14 +9583,14 @@ function itensSolicitadosNaSemana(){
       const dSol = parseDate(row.dataSolicitacao);
       if (dSol && dSol >= seteDiasAtras && dSol <= hoje) {
         const meta = getItem(itemId);
-        resultado.push({ pedido: pedido?pedido.noPedido:"-", lote: lote.noLote, item: meta?meta.nome:"?", data: dSol });
+        resultado.push({ pedido: pedido?nPed(pedido):"-", lote: lote.noLote, item: meta?meta.nome:"?", data: dSol });
       }
     }
     for (const peca of DB.pecasAvulsas.filter(p=>p.loteId===lote.id)) {
       for (const ia of DB.itensAvulsos.filter(i=>i.pecaAvulsaId===peca.id && i.rastrear!==false && i.levantarCusto!==false)) {
         const dSol = parseDate(ia.dataSolicitacao);
         if (dSol && dSol >= seteDiasAtras && dSol <= hoje) {
-          resultado.push({ pedido: pedido?pedido.noPedido:"-", lote: lote.noLote, item: ia.itemNome, data: dSol });
+          resultado.push({ pedido: pedido?nPed(pedido):"-", lote: lote.noLote, item: ia.itemNome, data: dSol });
         }
       }
     }
@@ -9635,7 +9640,7 @@ function relLinhaObs(txt){ return txt ? `<tr><td colspan="6" style="padding:5px 
 function gerarSecaoPedido(pedido){
   const dataEntrada = parseDate(pedido.dataEntrada);
   const prazoEntregaData = dataEntrada && pedido.prazoPedido ? addPrazo(dataEntrada, pedido.prazoPedido) : null;
-  let html = `<div style="margin:0 0 6px; padding:8px 12px; background:#14462E; color:#fff; border-radius:4px;"><span style="font-size:16px; font-weight:bold;">Pedido ${pedido.noPedido} &ndash; ${escaparHtmlSimples(pedido.cliente||"")}</span><br><span style="font-size:12.5px;">Prazo de entrega: <b>${prazoEntregaData?fmtBR(prazoEntregaData):"-"}</b>${pedido.rede?" &nbsp;|&nbsp; Rede: <b>"+escaparHtmlSimples(pedido.rede)+"</b>":""}</span></div>`;
+  let html = `<div style="margin:0 0 6px; padding:8px 12px; background:#14462E; color:#fff; border-radius:4px;"><span style="font-size:16px; font-weight:bold;">Pedido ${nPed(pedido)} &ndash; ${escaparHtmlSimples(pedido.cliente||"")}</span><br><span style="font-size:12.5px;">Prazo de entrega: <b>${prazoEntregaData?fmtBR(prazoEntregaData):"-"}</b>${pedido.rede?" &nbsp;|&nbsp; Rede: <b>"+escaparHtmlSimples(pedido.rede)+"</b>":""}</span></div>`;
   const fmtObs = x=>`${x.dataObs?fmtBR(parseDate(x.dataObs)):new Date(x.data).toLocaleDateString('pt-BR')} - ${escaparHtmlSimples(x.texto).replace(/\n/g,"<br>")}`;
   const obsLista = filtro => DB.statusPedido.filter(x=>x.tipo==="obs" && filtro(x)).sort((a,b)=>String(b.dataObs||b.data).localeCompare(String(a.dataObs||a.data))).map(fmtObs);
   const juntaObs = (principal, lista)=>{ const q = []; if (principal) q.push(escaparHtmlSimples(principal).replace(/\n/g,"<br>")); q.push(...lista); return q.join("<br>"); };
@@ -9697,7 +9702,7 @@ function gerarSecaoIndicadoresPPCP(){
     html += `<table style="border-collapse:collapse; width:100%;"><tr><th ${REL_TH}>Pedido</th><th ${REL_TH}>Lote</th></tr>`;
     for (const { lote } of ind.lotesAtrasadosArr) {
       const p = getPedido(lote.pedidoId);
-      html += `<tr><td ${REL_TD}>${p?p.noPedido:"-"}</td><td ${REL_TD}>${lote.noLote}</td></tr>`;
+      html += `<tr><td ${REL_TD}>${p?nPed(p):"-"}</td><td ${REL_TD}>${lote.noLote}</td></tr>`;
     }
     html += `</table>`;
   } else {
@@ -9756,7 +9761,7 @@ document.querySelectorAll(".exp-navbtn").forEach(b=>b.addEventListener("click", 
 function renderExpedicao(){
   const sel = document.getElementById("expPedidoSelect");
   const prevSel = sel.value;
-  sel.innerHTML = '<option value="">- selecione um Pedido -</option>' + pedidosAbertos().map(p=>`<option value="${p.id}">${p.noPedido} - ${p.cliente||""}</option>`).join("");
+  sel.innerHTML = '<option value="">- selecione um Pedido -</option>' + pedidosAbertos().map(p=>`<option value="${p.id}">${nPed(p)} - ${p.cliente||""}</option>`).join("");
   if ([...sel.options].some(o=>o.value===prevSel)) sel.value = prevSel;
   sel.onchange = renderExpedicaoPedido;
   document.getElementById("expNovaCargaBtn").onclick = criarNovaCarga;
@@ -9780,7 +9785,7 @@ function renderExpedicaoPedido(){
   document.getElementById("expNovaCargaBtn").disabled = !pedidoId;
 
   const labelEl = document.getElementById("expCargasPedidoLabel");
-  if (labelEl) labelEl.textContent = pedido ? `${pedido.noPedido} - ${pedido.cliente||""}` : "nenhum selecionado";
+  if (labelEl) labelEl.textContent = pedido ? `${nPed(pedido)} - ${pedido.cliente||""}` : "nenhum selecionado";
 
   if (!pedido) {
     resumoPedidoEl.innerHTML = "";
@@ -9987,7 +9992,7 @@ function renderQualidade(){
 
   const selPedido = document.getElementById("qualPedidoSelect");
   const prevPedido = selPedido.value;
-  selPedido.innerHTML = '<option value="">- selecione -</option>' + pedidosAbertos().map(p=>`<option value="${p.id}">${p.noPedido} - ${p.cliente||""}</option>`).join("");
+  selPedido.innerHTML = '<option value="">- selecione -</option>' + pedidosAbertos().map(p=>`<option value="${p.id}">${nPed(p)} - ${p.cliente||""}</option>`).join("");
   if ([...selPedido.options].some(o=>o.value===prevPedido)) selPedido.value = prevPedido;
   selPedido.onchange = popularQualLote;
   popularQualLote();
@@ -10400,7 +10405,7 @@ function renderTabelaChecklistInstancias(){
         <td><input type="checkbox" class="input-leitura" data-qual-sel="${inst.id}"${qualSelecionadosImpressao.has(inst.id) ? " checked" : ""}></td>
         <td>${numChecklist(inst)}</td>
         <td>${eq?eq.nome:"?"}${rotUnid ? ` <span class="muted">(${rotUnid.curto})</span>` : ""}${serie ? `<div class="muted" style="font-size:11px;">N&ordm; de s&eacute;rie: ${escaparHtmlPerfil(serie)}</div>` : ""}</td>
-        <td>${lote?lote.noLote:"?"}<div class="muted" style="font-size:11px;">Pedido ${pedido?pedido.noPedido:"?"} &middot; ${new Date(inst.dataGeracao).toLocaleDateString('pt-BR')}</div></td>
+        <td>${lote?lote.noLote:"?"}<div class="muted" style="font-size:11px;">Pedido ${pedido?nPed(pedido):"?"} &middot; ${new Date(inst.dataGeracao).toLocaleDateString('pt-BR')}</div></td>
         <td style="font-size:12.5px;">${escaparHtmlPerfil(insp)}</td>
         <td>${clTextoPreenchimento(inst)}</td>
         <td>${pill(st, QUAL_STATUS_COR)}</td>
@@ -10455,7 +10460,7 @@ function renderQualPendencias(){
     return `<tr>
       <td>${numChecklist(inst)}</td>
       <td>${eq?eq.nome:"?"}${un?` <span class="muted">(${un.curto})</span>`:""}</td>
-      <td>${lote?lote.noLote:"?"}<div class="muted" style="font-size:11px;">Pedido ${ped?ped.noPedido:"?"}</div></td>
+      <td>${lote?lote.noLote:"?"}<div class="muted" style="font-size:11px;">Pedido ${ped?nPed(ped):"?"}</div></td>
       <td>${escaparHtmlPerfil(nomeExibicao(inst.inspetorEmail))}</td>
       <td>${dtIns ? isoParaBR(dtIns) : "-"}</td>
       <td style="font-size:12px;"><span style="color:var(--ok);">${nA} aprov.</span> &middot; <span style="color:${nR?"var(--danger)":"inherit"}; font-weight:${nR?700:400};">${nR} reprov.</span> &middot; ${nN} N/A</td>
@@ -10534,7 +10539,7 @@ function obterCamposHeaderChecklist(instancia){
   if (instancia.fluxo === "v2") {
     const dd2 = n=>String(n).padStart(2,"0");
     return [
-      { chave:"pedidoOf", rotulo:"No do Pedido", valor: salvos.pedidoOf ?? (pedido?pedido.noPedido:"") },
+      { chave:"pedidoOf", rotulo:"No do Pedido", valor: salvos.pedidoOf ?? (pedido?nPed(pedido):"") },
       { chave:"dataRequisicao", rotulo:"Data de Requisicao", valor: isoParaBR(instancia.dataRequisicao||""), somenteLeitura:true },
       { chave:"loteNo", rotulo:"Lote", valor: salvos.loteNo ?? (lote?lote.noLote:"") },
       { chave:"modeloEquip", rotulo:"Equipamento", valor: salvos.modeloEquip ?? (eq?eq.nome:"") },
@@ -10546,7 +10551,7 @@ function obterCamposHeaderChecklist(instancia){
     ];
   }
   return [
-    { chave:"pedidoOf", rotulo:"No do Pedido/OF", valor: salvos.pedidoOf ?? (pedido?pedido.noPedido:"") },
+    { chave:"pedidoOf", rotulo:"No do Pedido/OF", valor: salvos.pedidoOf ?? (pedido?nPed(pedido):"") },
     { chave:"dataMontagem", rotulo:"Data da Montagem", valor: salvos.dataMontagem ?? "" },
     { chave:"modeloEquip", rotulo:"Modelo/Equipamento", valor: salvos.modeloEquip ?? (eq?eq.nome:"") },
     { chave:"unidade", rotulo:"Unidade", valor: `${un} de ${total}`, somenteLeitura:true },
@@ -10756,7 +10761,7 @@ function renderClPre(topo){
   if (inst.motivoDevolucao && !d.concluidoEm) h += `<div class="card" style="border-left:5px solid #C62828; margin-bottom:10px; font-size:13px;"><strong>Devolvido pelo gestor:</strong> ${e(inst.motivoDevolucao)}</div>`;
   if (!final) {
     const sec = cl.secoes[clPasso];
-    h += `<div style="font-size:11.5px; color:#6B7280; margin-bottom:4px;">Etapa ${clPasso+1} de ${nSec+1} &middot; ${e(eq?eq.nome:"")} &middot; Lote ${e(lote?lote.noLote:"")} &middot; Pedido ${e(ped?ped.noPedido:"")}</div>`;
+    h += `<div style="font-size:11.5px; color:#6B7280; margin-bottom:4px;">Etapa ${clPasso+1} de ${nSec+1} &middot; ${e(eq?eq.nome:"")} &middot; Lote ${e(lote?lote.noLote:"")} &middot; Pedido ${e(ped?nPed(ped):"")}</div>`;
     h += `<div style="background:#1F6C47; color:#fff; font-weight:700; font-size:14px; padding:10px 12px; margin:0 0 10px; border-left:5px solid #91C53E; border-radius:4px;">${sec.titulo}</div>`;
     out.filter(x=>x.si===clPasso).forEach(x=>{
       const r = d.itens[x.key] || {}, min = clFotoMin(x.item), fotos = r.fotos || [];
@@ -11351,7 +11356,7 @@ function renderRncExcluidas(){
   el.innerHTML = cab + lista.map(r=>{
     const ped = getPedido(r.pedidoId); const lote = DB.lotes.find(l=>l.id===r.loteId);
     return `<tr><td>${numRnc(r.sequencia)}</td><td>${r.data ? isoParaBR(r.data) : ""}</td>
-      <td>${escaparHtmlPerfil(ped ? ped.noPedido : (r.pedidoNo||""))}</td><td>${escaparHtmlPerfil(lote ? lote.noLote : (r.loteNo||""))}</td>
+      <td>${escaparHtmlPerfil(ped ? nPed(ped) : (r.pedidoNo||""))}</td><td>${escaparHtmlPerfil(lote ? lote.noLote : (r.loteNo||""))}</td>
       <td>${escaparHtmlPerfil(r.equipamentoNome||"")}</td><td>${escaparHtmlPerfil(rncRotuloSetor(r))}</td>
       <td>${escaparHtmlPerfil(r.emitenteNome||r.emitenteEmail||"")}</td><td>${dh(r.excluidaEm)}</td>
       <td>${escaparHtmlPerfil(nomeExibicao(r.excluidaPor)||r.excluidaPor||"")}</td><td style="white-space:normal; min-width:200px;">${escaparHtmlPerfil(r.excluidaMotivo||"")}</td>
@@ -11372,7 +11377,7 @@ function renderRncTabela(){
     return `<tr>
       <td>${numRnc(r.sequencia)}</td>
       <td>${r.data ? isoParaBR(r.data) : ""}</td>
-      <td>${escaparHtmlPerfil(ped ? ped.noPedido : (r.pedidoNo||""))}</td>
+      <td>${escaparHtmlPerfil(ped ? nPed(ped) : (r.pedidoNo||""))}</td>
       <td>${escaparHtmlPerfil(lote ? lote.noLote : (r.loteNo||""))}</td>
       <td>${escaparHtmlPerfil(r.equipamentoNome||"")}${rncDesenhos(r).length ? `<div class="muted" style="font-size:11px;">Desenho${rncDesenhos(r).length>1?"s":""}: ${escaparHtmlPerfil(rncDesenhos(r).map(d=>d.numero + (d.qtd?` (${d.qtd})`:"")).join(", "))}</div>` : ""}</td>
       <td>${escaparHtmlPerfil(rncRotuloSetor(r))}</td>
@@ -11406,7 +11411,7 @@ function excluirRnc(id){
 // ---- selects encadeados: Pedido -> Lote -> Equipamento / Peca/Conjunto Avulso
 function rncPopularPedidos(sel){
   const el = document.getElementById("rncPedido");
-  el.innerHTML = '<option value="">- selecione -</option>' + pedidosAbertos(sel).map(p=>rncOpt(p.id, p.noPedido + (p.cliente ? " - "+p.cliente : ""), String(p.id)===String(sel))).join("");
+  el.innerHTML = '<option value="">- selecione -</option>' + pedidosAbertos(sel).map(p=>rncOpt(p.id, nPed(p) + (p.cliente ? " - "+p.cliente : ""), String(p.id)===String(sel))).join("");
 }
 function rncPopularLotes(sel){
   const pedidoId = parseInt(document.getElementById("rncPedido").value);
@@ -11563,7 +11568,7 @@ function salvarRnc(encerrar){
   const existente = rncEditandoId ? (DB.rncs||[]).find(x=>x.id===rncEditandoId) : null;
   const agoraIso = new Date().toISOString();
   const dados = {
-    data: v("rncData"), pedidoId, loteId, pedidoNo: ped ? ped.noPedido : (existente ? existente.pedidoNo||"" : ""),
+    data: v("rncData"), pedidoId, loteId, pedidoNo: ped ? nPed(ped) : (existente ? existente.pedidoNo||"" : ""),
     loteNo: lote ? lote.noLote : (existente ? existente.loteNo||"" : ""),
     equipamentoRef: ref, equipamentoNome: equipNome || (existente && !ref ? "" : (existente ? existente.equipamentoNome||"" : "")),
     desenhos: desenhos, numeroDesenho: desenhos.map(d=>d.numero).filter(Boolean).join(", "), quantidadeAfetada: desenhos.some(d=>d.qtd>0) ? desenhos.reduce((a,d)=>a+d.qtd,0) : null,
@@ -11619,7 +11624,7 @@ function gerarRncPrintHtml(r){
     <td style="width:22%; background:${FUNDO}; padding:6px 10px; vertical-align:middle; border-left:4px solid ${LIMA};"><div style="font-size:9px; color:${VERDE2}; font-weight:bold;">N&ordm; RNC</div><div style="font-weight:bold; font-size:17px; color:${VERDE};">${numRnc(r.sequencia)}</div><div style="font-size:9.5px; margin-top:2px;"><strong>Data:</strong> ${dataDoc || "____/____/______"}</div></td></tr></table>`;
   h += barra("1. IDENTIFICA&Ccedil;&Atilde;O");
   h += `<table style="width:100%; border-collapse:collapse; table-layout:fixed;">
-    <tr>${lab("N&ordm; do pedido")}${val(e(ped?ped.noPedido:(r.pedidoNo||"")))}${lab("Lote")}${val(e(lote?lote.noLote:(r.loteNo||"")))}</tr>
+    <tr>${lab("N&ordm; do pedido")}${val(e(ped?nPed(ped):(r.pedidoNo||"")))}${lab("Lote")}${val(e(lote?lote.noLote:(r.loteNo||"")))}</tr>
     <tr>${lab("Equipamento")}${val(e(r.equipamentoNome||""))}${lab("Setor de origem")}${val(e(rncRotuloSetor(r)))}</tr>
     <tr>${lab("Emitente")}${val(e(r.emitenteNome||r.emitenteEmail||""))}${lab("Encontrada em")}${val(e(r.setorEncontrado||""))}</tr></table>`;
   const dsn = rncDesenhos(r);
@@ -11906,7 +11911,7 @@ function abrirFormTerceiros(id){
     sel.innerHTML = '<option value="">- selecione -</option>' + nomes.map(n=>`<option value="${escaparHtmlPerfil(n)}">${escaparHtmlPerfil(n)}</option>`).join("");
     document.getElementById("tercFornNovoLink").onclick = ev=>{ ev.preventDefault(); const nm = prompt("Nome do novo terceiro / fornecedor:"); const ok = tercAdicionarTerceiro(nm); if (ok) { const o = document.createElement("option"); o.value = ok; o.textContent = ok; if (![...sel.options].some(x=>x.value===ok)) sel.appendChild(o); sel.value = ok; } };
   }
-  document.getElementById("tercPedido").innerHTML = '<option value="">- sem pedido -</option>' + pedidosAbertos(e?e.pedidoId:null).map(p=>`<option value="${p.id}">${escaparHtmlPerfil(p.noPedido)}${p.cliente?" - "+escaparHtmlPerfil(p.cliente):""}</option>`).join("");
+  document.getElementById("tercPedido").innerHTML = '<option value="">- sem pedido -</option>' + pedidosAbertos(e?e.pedidoId:null).map(p=>`<option value="${p.id}">${escaparHtmlPerfil(nPed(p))}${p.cliente?" - "+escaparHtmlPerfil(p.cliente):""}</option>`).join("");
   v("tercFilial", e?e.filial:"BRS"); v("tercFornecedor", e?e.fornecedor:""); v("tercPedido", e&&e.pedidoId?e.pedidoId:"");
   v("tercData", e?e.data:fmtISO(hojeUTC())); v("tercPrevisao", e?e.previsaoRetorno:""); v("tercPrevEnvio", e?e.previsaoEnvio:""); v("tercLote", e?e.loteNo:"");
   { const atualiza = ()=>{ const pid = parseInt(document.getElementById("tercPedido").value); const ls = (DB.lotes||[]).filter(l=>!pid || l.pedidoId===pid); document.getElementById("tercLoteList").innerHTML = ls.map(l=>`<option value="${escaparHtmlPerfil(String(l.noLote))}">${escaparHtmlPerfil(nomesEquipamentosLote(l))}</option>`).join(""); };
@@ -11949,7 +11954,7 @@ function tercMontarDoForm(){
   const ped = g("tercPedido") ? getPedido(parseInt(g("tercPedido"))) : null;
   return Object.assign({}, existente || {}, {
     id: existente ? existente.id : 0, sequencia: existente ? existente.sequencia : 0,
-    filial: g("tercFilial"), fornecedor: g("tercFornecedor"), pedidoId: ped ? ped.id : null, pedidoNo: ped ? ped.noPedido : "",
+    filial: g("tercFilial"), fornecedor: g("tercFornecedor"), pedidoId: ped ? ped.id : null, pedidoNo: ped ? nPed(ped) : "",
     loteNo: g("tercLote"), previsaoEnvio: g("tercPrevEnvio"),
     data: existente ? (existente.data||g("tercData")) : fmtISO(hojeUTC()), previsaoRetorno: g("tercPrevisao"), nfEnvio: g("tercNfEnvio"), nfRetorno: g("tercNfRetorno"),
     observacao: document.getElementById("tercObs").value, itens: tercItensTmp.filter(i=>i.material||i.codigo||i.codPai),
@@ -12352,7 +12357,7 @@ async function renderEngenharia(){
   renderEngPendencias();
 
   const selPedido = document.getElementById("engNovaTarefaPedido");
-  selPedido.innerHTML = '<option value="">- sem pedido -</option>' + pedidosAbertos().map(p=>`<option value="${p.id}">${p.noPedido} - ${p.cliente||""}</option>`).join("");
+  selPedido.innerHTML = '<option value="">- sem pedido -</option>' + pedidosAbertos().map(p=>`<option value="${p.id}">${nPed(p)} - ${p.cliente||""}</option>`).join("");
   selPedido.onchange = popularEngNovaTarefaLote;
   popularEngNovaTarefaLote();
 
@@ -12534,7 +12539,7 @@ async function abrirEdicaoTarefaEngenharia(tarefaId){
   document.getElementById("engEditFuncionarioFixo").textContent = tarefa.funcionario ? nomeExibicao(tarefa.funcionario) : "- nenhum -";
 
   const selPedido = document.getElementById("engEditPedidoSelect");
-  selPedido.innerHTML = '<option value="">- sem pedido -</option>' + pedidosAbertos(tarefa.pedidoId).map(p=>`<option value="${p.id}">${p.noPedido} - ${p.cliente||""}</option>`).join("");
+  selPedido.innerHTML = '<option value="">- sem pedido -</option>' + pedidosAbertos(tarefa.pedidoId).map(p=>`<option value="${p.id}">${nPed(p)} - ${p.cliente||""}</option>`).join("");
   selPedido.value = tarefa.pedidoId || "";
 
   function popularLoteEdit(){
@@ -12858,7 +12863,7 @@ function renderEngAtribuicoesPendentes(){
       <div>
         <strong>${escaparHtmlPerfil(t.titulo)}</strong>
         <div style="font-size:12.5px; margin-top:2px;">${escaparHtmlPerfil(nomeExibicao(a.solicitadoPor))} <span class="muted">quer atribuir a</span> <strong>${escaparHtmlPerfil(nomeExibicao(a.para))}</strong></div>
-        <div class="muted" style="font-size:11px;">${pedido?("Pedido "+escaparHtmlPerfil(String(pedido.noPedido))):"Sem pedido"}${lote?(" - Lote "+escaparHtmlPerfil(String(lote.noLote))):""} &middot; solicitado em ${new Date(a.solicitadoEm).toLocaleString('pt-BR')}</div>
+        <div class="muted" style="font-size:11px;">${pedido?("Pedido "+escaparHtmlPerfil(String(nPed(pedido)))):"Sem pedido"}${lote?(" - Lote "+escaparHtmlPerfil(String(lote.noLote))):""} &middot; solicitado em ${new Date(a.solicitadoEm).toLocaleString('pt-BR')}</div>
       </div>
       <div style="display:flex; gap:6px;">
         <button type="button" class="btn btn-sm" data-aprovar-atrib="${t.id}">Aprovar</button>
@@ -13210,7 +13215,7 @@ function renderEngProximas(){
         <div><span class="pill" style="background:#B7791F; margin-right:6px;">${idx+1}&ordm;</span><strong style="font-size:13px;">${escaparHtmlPerfil(t.titulo)}</strong>${engRotuloOrigem(t)}</div>
         <div style="margin-top:2px;">${engGutBadge(t)}</div>
         ${t.descricaoOrigem ? `<div style="font-size:10px; margin-top:3px;">${escaparHtmlPerfil(t.descricaoOrigem)}</div>` : ""}
-        <div class="muted" style="font-size:10px; margin-top:3px;">${pedido?("Pedido "+escaparHtmlPerfil(String(pedido.noPedido))):""}${pedido&&lote?" - ":""}${lote?("Lote "+escaparHtmlPerfil(String(lote.noLote))):""}</div>
+        <div class="muted" style="font-size:10px; margin-top:3px;">${pedido?("Pedido "+escaparHtmlPerfil(String(nPed(pedido)))):""}${pedido&&lote?" - ":""}${lote?("Lote "+escaparHtmlPerfil(String(lote.noLote))):""}</div>
         ${t.equipamentoNome ? `<div class="muted" style="font-size:10px;">&#9881; ${escaparHtmlPerfil(t.equipamentoNome)}</div>` : ""}
         ${t.numeroDesenho ? `<div class="muted" style="font-size:9px;">&#128208; Desenho: <strong>${escaparHtmlPerfil(t.numeroDesenho)}</strong></div>` : ""}
         ${s ? `<div style="font-size:10px; margin-top:3px; color:${s.cor}; ${s.forte?"font-weight:700;":""}">&#128197; ${s.texto}</div>` : ""}
@@ -13327,7 +13332,7 @@ function renderEngKanbanBoard(){
           ${t.compartilhamentoRejeitado ? `<div style="font-size:9px; color:var(--danger); margin-top:2px;">Inclusao de ${escaparHtmlPerfil(nomeExibicao(t.compartilhamentoRejeitado.email))} nao aprovada: ${escaparHtmlPerfil(t.compartilhamentoRejeitado.motivo)} <a href="#" data-dispensar-compartilhamento="${t.id}" style="font-weight:700;">ok</a></div>` : ''}
           ${(t.dispensasPendentes||[]).map(d=>`<div style="font-size:9px; font-weight:700; color:#B7791F; margin-top:2px;">Dispensa da ${escaparHtmlPerfil(COLUNAS_REVISAO[d.revisao]?COLUNAS_REVISAO[d.revisao].nome:d.revisao)} aguardando aprovacao do gestor</div>`).join("")}
           ${t.dispensaRejeitada ? `<div style="font-size:9px; color:var(--danger); margin-top:2px;">Dispensa da ${escaparHtmlPerfil(COLUNAS_REVISAO[t.dispensaRejeitada.revisao]?COLUNAS_REVISAO[t.dispensaRejeitada.revisao].nome:t.dispensaRejeitada.revisao)} nao aprovada: ${escaparHtmlPerfil(t.dispensaRejeitada.motivo)} <a href="#" data-dispensar-dispensa-rej="${t.id}" style="font-weight:700;">ok</a></div>` : ''}
-          <div class="muted" style="font-size:10px;">${pedido?("Pedido "+pedido.noPedido):""}${pedido&&lote?" - ":""}${lote?("Lote "+lote.noLote):""}</div>
+          <div class="muted" style="font-size:10px;">${pedido?("Pedido "+nPed(pedido)):""}${pedido&&lote?" - ":""}${lote?("Lote "+lote.noLote):""}</div>
           ${(()=>{ const s = situacaoPrazoTarefa(t); return s ? `<div style="font-size:10px; margin-top:3px; color:${s.cor}; ${s.forte?"font-weight:700;":""}">&#128197; ${s.texto}</div>` : ""; })()}
           ${(()=>{ const min = calcularTempoTotalTarefaMinutos(t); return min!=null ? `<div style="font-size:10px; margin-top:3px; color:var(--primary-dark);">&#9201; ${formatarMinutosComoHoras(min)}${t.rodando?' <span style="color:var(--ok); font-weight:700;">(rodando)</span>':''}</div>` : ''; })()}
           ${t.numeroDesenho ? `<div class="muted" style="font-size:9px; margin-top:2px;">&#128208; Desenho: <strong>${escaparHtmlPerfil(t.numeroDesenho)}</strong></div>` : ""}
@@ -14291,7 +14296,7 @@ function renderEngAprovTarefas(){
     const ped = t.pedidoId ? getPedido(t.pedidoId) : null, lt = t.loteId ? DB.lotes.find(l=>l.id===t.loteId) : null;
     return `<div class="card" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
       <div><strong>${escaparHtmlPerfil(t.titulo)}</strong>
-        <div class="muted" style="font-size:11px;">${ped?"Pedido "+escaparHtmlPerfil(ped.noPedido):""}${lt?" - Lote "+escaparHtmlPerfil(lt.noLote):""}${t.equipamentoNome?" - "+escaparHtmlPerfil(t.equipamentoNome):""}</div>
+        <div class="muted" style="font-size:11px;">${ped?"Pedido "+escaparHtmlPerfil(nPed(ped)):""}${lt?" - Lote "+escaparHtmlPerfil(lt.noLote):""}${t.equipamentoNome?" - "+escaparHtmlPerfil(t.equipamentoNome):""}</div>
         <div class="muted" style="font-size:11px;">Responsavel: ${t.funcionario?escaparHtmlPerfil(nomeExibicao(t.funcionario)):"-"}</div>
       </div>
       <div style="display:flex; gap:6px;"><button type="button" class="btn btn-sm" data-aprov-final="${t.id}">Aprovar tarefa</button><button type="button" class="btn secondary btn-sm" data-devolver-final="${t.id}">Devolver</button></div>
@@ -14307,7 +14312,7 @@ function renderEngFinalizadas(){
   const busca = document.getElementById("engFinBusca");
   const vP = selP.value, vL = selL.value, vE = selE.value;
   const unicos = (arr)=>[...new Set(arr.filter(Boolean))];
-  selP.innerHTML = '<option value="">Todos</option>' + unicos(todas.map(t=>t.pedidoId)).map(id=>{ const p=getPedido(id); return `<option value="${id}">${p?escaparHtmlPerfil(p.noPedido):id}</option>`; }).join("");
+  selP.innerHTML = '<option value="">Todos</option>' + unicos(todas.map(t=>t.pedidoId)).map(id=>{ const p=getPedido(id); return `<option value="${id}">${p?escaparHtmlPerfil(nPed(p)):id}</option>`; }).join("");
   selP.value = [...selP.options].some(o=>o.value===vP) ? vP : "";
   const doPed = todas.filter(t=>!selP.value || String(t.pedidoId)===selP.value);
   selL.innerHTML = '<option value="">Todos</option>' + unicos(doPed.map(t=>t.loteId)).map(id=>{ const l=DB.lotes.find(x=>x.id===id); return `<option value="${id}">${l?escaparHtmlPerfil(l.noLote):id}</option>`; }).join("");
@@ -14331,7 +14336,7 @@ function renderEngFinalizadas(){
         <strong>${escaparHtmlPerfil(t.titulo)}</strong>
         <span class="muted" style="font-size:11px;">Aprovada em ${t.concluidaEm ? new Date(t.concluidaEm).toLocaleDateString('pt-BR') : "-"}${t.aprovadaPor?" por "+escaparHtmlPerfil(nomeExibicao(t.aprovadaPor)):""}</span>
       </div>
-      <div class="muted" style="font-size:12px; margin-top:3px;">${ped?"Pedido "+escaparHtmlPerfil(ped.noPedido):"Sem pedido"}${lt?" - Lote "+escaparHtmlPerfil(lt.noLote):""}${t.equipamentoNome?" - "+escaparHtmlPerfil(t.equipamentoNome):""}</div>
+      <div class="muted" style="font-size:12px; margin-top:3px;">${ped?"Pedido "+escaparHtmlPerfil(nPed(ped)):"Sem pedido"}${lt?" - Lote "+escaparHtmlPerfil(lt.noLote):""}${t.equipamentoNome?" - "+escaparHtmlPerfil(t.equipamentoNome):""}</div>
       ${t.numeroDesenho ? `<div class="muted" style="font-size:12px;">&#128208; Desenho: <strong>${escaparHtmlPerfil(t.numeroDesenho)}</strong></div>` : ""}
       <div class="muted" style="font-size:12px;">Responsaveis: ${resp || "-"}</div>
       ${sit ? `<div style="font-size:12px; color:${sit.cor};">&#128197; ${sit.texto}</div>` : ""}
