@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 234 - 08/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 235 - 08/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 234 - 08/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 235 - 08/12/2026</p>
   </div>
 </div>
 
@@ -4074,7 +4074,8 @@ function nestPerfilBase(pecas, grupos, o, splits){
   return { tipo:"perfil", opcoes:{kerf,minSeg,emendas:K,retMin,padrao}, usos:[...usos.values()], padroes:[...padroes.values()].sort((a,b)=>b.qtd-a.qtd),
     barras:bins.length, barrasComprar:novas, sobraUtil:Math.round(sobraUtil), perda:Math.round(perda), totalComprimento, nEmendas, falhas,
     aproveitamento: totalComprimento ? Math.round((1 - (sobraUtil+perda)/totalComprimento)*1000)/10 : 0,
-    emendasLista: emendas.filter(e=>e.n>0).map(e=>({ ix:e.ix, n:e.n })), emendadas, sobras: bins.map(b=>b.rest) };
+    emendasLista: emendas.filter(e=>e.n>0).map(e=>({ ix:e.ix, n:e.n })), emendadas, sobras: bins.map(b=>b.rest),
+    barrasDet: bins.map(b=>({ comp:b.comp, retalho:!!b.g.retalho, virtual:!!b.g.virtual, rest:Math.round(b.rest), cuts:b.cuts.map(c=>({ len:c.len, ix:c.ix, parte:c.parte, total:c.total })) })) };
 }
 
 /* Emenda so quando compensa: (1) peca maior que a barra (obrigatoria) ou (2) varias pecas do MESMO comprimento
@@ -4359,10 +4360,100 @@ function nestResultadoMaterial(lst, m, pode){
   }
   return h + "</div>";
 }
+
+/* ---- IMPRESSAO DO NESTING (chapas e perfis separados), sem precisar aprovar/empenhar ---- */
+function nestPecaInfo(lst, mcod, ix){ const m = lst.materiais.find(z=>z.codigo===mcod); const p = (m && m.pecas[ix]) || {}; return { desc:p.descPeca||"", cod:p.codPeca||"", comp:p.comp, larg:p.larg }; }
+function nestSvgChapaImp(lst, mcod, c, W){
+  const esc = W/c.comp, H = Math.round(c.larg*esc); const cores = ["#BFE0C4","#BBD5EE","#F7D49B","#E3C6EA","#F7BDBD","#CFE6D0","#FFEDB3"];
+  let r = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="background:#fff; border:2px solid #263238; display:block;">`;
+  c.colocados.forEach((p,i)=>{
+    const x = p.x*esc, y = p.y*esc, w = p.w*esc, h = p.h*esc;
+    r += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${cores[p.ix%cores.length]}" stroke="#263238" stroke-width="1.2"/>`;
+    const cx = x+w/2, cy = y+h/2;
+    if (w>26 && h>16) r += `<text x="${cx.toFixed(1)}" y="${(cy+(h>34?-2:5)).toFixed(1)}" font-size="${h>34?15:12}" font-weight="700" text-anchor="middle" fill="#102015">${i+1}</text>`;
+    if (w>70 && h>34) r += `<text x="${cx.toFixed(1)}" y="${(cy+13).toFixed(1)}" font-size="10.5" text-anchor="middle" fill="#102015">${nestFmtMm(p.w)} x ${nestFmtMm(p.h)}</text>`;
+  });
+  return r + "</svg>";
+}
+function nestSvgBarraImp(lst, mcod, b, W){
+  const esc = W/b.comp, H = 58; const cores = ["#BFE0C4","#BBD5EE","#F7D49B","#E3C6EA","#F7BDBD","#CFE6D0","#FFEDB3"];
+  let r = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;"><defs><pattern id="hch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#ECEFF1"/><line x1="0" y1="0" x2="0" y2="6" stroke="#90A4AE" stroke-width="1.5"/></pattern></defs>`;
+  let x = 0;
+  b.cuts.forEach((c,i)=>{
+    const w = c.len*esc, pi = nestPecaInfo(lst, mcod, c.ix);
+    r += `<rect x="${x.toFixed(1)}" y="2" width="${w.toFixed(1)}" height="${H-4}" fill="${cores[c.ix%cores.length]}" stroke="#263238" stroke-width="1.4"/>`;
+    const cx = x + w/2;
+    if (w>30) r += `<text x="${cx.toFixed(1)}" y="22" font-size="13" font-weight="700" text-anchor="middle" fill="#102015">${i+1}</text>`;
+    if (w>46) r += `<text x="${cx.toFixed(1)}" y="38" font-size="11.5" text-anchor="middle" fill="#102015">${nestFmtMm(c.len)}${c.total>1?" *":""}</text>`;
+    if (w>90 && c.total>1) r += `<text x="${cx.toFixed(1)}" y="51" font-size="9.5" text-anchor="middle" fill="#B71C1C">emenda ${c.parte}/${c.total}</text>`;
+    x += w;
+  });
+  if (b.rest>0) { const w = b.comp*esc - x; if (w>0.5) { r += `<rect x="${x.toFixed(1)}" y="2" width="${w.toFixed(1)}" height="${H-4}" fill="url(#hch)" stroke="#78909C" stroke-width="1" stroke-dasharray="4 3"/>`; if (w>60) r += `<text x="${(x+w/2).toFixed(1)}" y="34" font-size="11" text-anchor="middle" fill="#455A64">sobra ${nestFmtMm(b.rest)}</text>`; } }
+  return r + "</svg>";
+}
+function nestGerarPrintHtml(lst, tipo){
+  const x = escaparHtmlPerfil; const lote = lst.loteId ? DB.lotes.find(l=>l.id===lst.loteId) : null; const ped = lote ? getPedido(lote.pedidoId) : null;
+  const aprov = lst.status==="aprovada", agora = new Date().toLocaleString("pt-BR");
+  const mats = (lst.plano.materiais||[]).filter(m=>m.tipo===tipo);
+  const tituloTipo = tipo==="chapa" ? "Chapas" : "Perfis / Tubos";
+  const TH = "background:#14462E; color:#fff; padding:4px 6px; font-size:11px; text-align:left;", TD = "border-bottom:1px solid #CFD8DC; padding:3px 6px; font-size:11px;";
+  let h = `<div style="font-family:Arial,Helvetica,sans-serif; color:#102015;">`;
+  const cab = (sub)=>`<div style="display:flex; justify-content:space-between; align-items:flex-end; border-bottom:3px solid #14462E; padding-bottom:6px; margin-bottom:8px;">
+      <div><div style="font-size:11px; color:#546E7A;">BRS Equipamentos Agr&iacute;colas &middot; PPCP</div><div style="font-size:20px; font-weight:700; color:#14462E;">Plano de corte &ndash; ${tituloTipo}</div></div>
+      <div style="text-align:right; font-size:12px;"><div><b>Lote ${x(lst.loteNo||"")}</b>${ped?` &middot; ${ped.tipo==="at"?"AT":"Pedido"} ${x(String(ped.noPedido))}`:""}</div>${ped&&ped.cliente?`<div>${x(ped.cliente)}</div>`:""}${sub?`<div style="color:#546E7A;">${sub}</div>`:""}</div></div>`;
+  const aviso = aprov ? "" : `<div style="border:2px dashed #E65100; background:#FFF3E0; color:#BF360C; padding:5px 8px; font-size:11.5px; font-weight:700; margin-bottom:8px;">RASCUNHO &ndash; plano ainda n&atilde;o aprovado: o material <u>n&atilde;o</u> foi empenhado no Almoxarifado.</div>`;
+  const rodape = `<div style="font-size:10px; color:#78909C; margin-top:6px;">Impresso em ${agora} por ${x(nomeExibicao(emailUsuarioAtual||""))} &middot; Fonte: ${x(lst.arquivo||"lista importada")}</div>`;
+  let primeiro = true;
+  const quebra = ()=>{ const r = primeiro ? "" : "page-break-before:always;"; primeiro = false; return r; };
+  for (const m of mats) {
+    const o = nestOpcaoEscolhida(lst, m); const mat = lst.materiais.find(z=>z.codigo===m.codigo);
+    const origem = u => u.retalho ? "retalho" : (u.virtual ? "A COMPRAR" : "estoque");
+    if (tipo==="chapa") {
+      (o.chapas||[]).forEach((c,i)=>{
+        h += `<div style="${quebra()} page-break-inside:avoid;">` + cab(`Chapa ${i+1} de ${o.chapas.length}`) + (i===0?aviso:"") +
+          `<div style="font-size:14px; font-weight:700; margin-bottom:3px;">${x(m.descricao)} <span style="font-weight:400; color:#546E7A; font-size:11px;">${x(m.codigo)}</span></div>
+           <div style="font-size:12px; margin-bottom:6px;">Chapa <b>${nestFmtMm(c.comp)} x ${nestFmtMm(c.larg)} mm</b> &middot; origem: <b>${c.retalho?"retalho":(c.virtual?"A COMPRAR (chapa nova)":"estoque")}</b> &middot; aproveitamento ${c.aprov}% &middot; folga de corte ${(o.opcoes||{}).kerf||0} mm &middot; ${c.colocados.length} pe&ccedil;a(s)</div>` +
+          nestSvgChapaImp(lst, m.codigo, c, 940) +
+          `<table style="width:100%; border-collapse:collapse; margin-top:8px;"><tr><th style="${TH}width:30px;">N&ordm;</th><th style="${TH}">Pe&ccedil;a</th><th style="${TH}">C&oacute;digo</th><th style="${TH}width:120px;">Medida (mm)</th><th style="${TH}width:70px;">Girada</th><th style="${TH}width:60px;">Cortada</th></tr>` +
+          c.colocados.map((p,k)=>{ const pi = nestPecaInfo(lst, m.codigo, p.ix); return `<tr><td style="${TD}"><b>${k+1}</b></td><td style="${TD}">${x(pi.desc||"-")}</td><td style="${TD}">${x(pi.cod||"-")}</td><td style="${TD}">${nestFmtMm(p.w)} x ${nestFmtMm(p.h)}</td><td style="${TD}">${p.rot?"sim":""}</td><td style="${TD}">&#9744;</td></tr>`; }).join("") + `</table>` + rodape + `</div>`;
+      });
+      if ((o.inviaveis||[]).length) h += `<div style="${quebra()}">${cab("")}<div style="color:#B71C1C; font-size:13px; font-weight:700;">Pe&ccedil;as que n&atilde;o couberam em nenhuma chapa (${x(m.descricao)}): ${o.inviaveis.map(f=>nestFmtMm(f.w)+" x "+nestFmtMm(f.h)).join(", ")}</div></div>`;
+    } else {
+      const grupos = new Map();
+      for (const b of (o.barrasDet||[])) { const k = b.comp+"|"+b.retalho+"|"+b.virtual+"|"+b.cuts.map(c=>c.len+"/"+c.ix+"/"+c.parte+"/"+c.total).join(","); let g = grupos.get(k); if (!g) grupos.set(k, g = { b, qtd:0 }); g.qtd++; }
+      const lista = [...grupos.values()].sort((a,b)=>b.qtd-a.qtd);
+      h += `<div style="${quebra()}">` + cab(`${o.barras} barra(s) &middot; ${o.nEmendas} emenda(s)`) + aviso +
+        `<div style="font-size:14px; font-weight:700; margin-bottom:3px;">${x(m.descricao)} <span style="font-weight:400; color:#546E7A; font-size:11px;">${x(m.codigo)} &middot; ${mat.totalPecas} pe&ccedil;a(s)</span></div>
+         <div style="font-size:12px; margin-bottom:6px;">Estoque a usar: ${o.usos.length ? o.usos.map(u=>`<b>${u.qtd} x ${nestFmtMm(u.comp)} mm</b> (${origem(u)})`).join(" &middot; ") : "-"} &middot; folga de corte ${(o.opcoes||{}).kerf||0} mm</div>`;
+      lista.forEach((g,gi)=>{
+        const b = g.b;
+        h += `<div style="border:1px solid #CFD8DC; border-radius:4px; padding:6px 8px; margin-bottom:8px; page-break-inside:avoid;">
+          <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:4px;"><div><b>Padr&atilde;o ${gi+1}</b> &mdash; cortar <b>${g.qtd} barra${g.qtd>1?"s":""}</b> de <b>${nestFmtMm(b.comp)} mm</b> (${origem(b)})</div><div>Cortadas: &#9744;</div></div>` +
+          nestSvgBarraImp(lst, m.codigo, b, 1000) +
+          `<div style="font-size:11px; margin-top:4px; line-height:1.5;">` + b.cuts.map((c,k)=>{ const pi = nestPecaInfo(lst, m.codigo, c.ix); return `<b>${k+1}</b>) ${nestFmtMm(c.len)} mm${c.total>1?` <span style="color:#B71C1C;">(emenda ${c.parte}/${c.total})</span>`:""} &ndash; ${x(pi.desc||pi.cod||"pe&ccedil;a")}${pi.cod&&pi.desc?" ("+x(pi.cod)+")":""}`; }).join(" &nbsp;&middot;&nbsp; ") + (b.rest>0 ? ` &nbsp;&middot;&nbsp; <span style="color:#546E7A;">sobra ${nestFmtMm(b.rest)} mm</span>` : "") + `</div></div>`;
+      });
+      if ((o.emendadas||[]).length) h += `<div style="border-left:4px solid #B71C1C; background:#FDECEA; padding:6px 10px; font-size:11.5px; margin-top:4px; page-break-inside:avoid;"><b>Pe&ccedil;as emendadas (unir/soldar ap&oacute;s o corte):</b><ul style="margin:3px 0 0 18px; padding:0;">${o.emendadas.map(e=>{ const pi = nestPecaInfo(lst, m.codigo, e.ix); return `<li>${x(pi.desc||pi.cod||"pe&ccedil;a")} (${nestFmtMm(e.comp)} mm): ${e.segs.map(nestFmtMm).join(" + ")} mm</li>`; }).join("")}</ul></div>`;
+      if ((o.falhas||[]).length) h += `<div style="color:#B71C1C; font-size:12px; font-weight:700; margin-top:6px;">Sem solu&ccedil;&atilde;o (maior que a barra): ${o.falhas.map(f=>nestFmtMm(f.comp)+" mm").join(", ")}</div>`;
+      h += rodape + `</div>`;
+    }
+  }
+  return h + `</div>`;
+}
+function nestImprimir(lst, tipo){
+  if (!lst || !lst.plano) { alert("Calcule o Nesting antes de imprimir."); return; }
+  const mats = lst.plano.materiais.filter(m=>m.tipo===tipo);
+  if (!mats.length) { alert("Esta lista não tem "+(tipo==="chapa"?"chapas":"perfis")+"."); return; }
+  if (tipo==="perfil" && mats.some(m=>!(nestOpcaoEscolhida(lst,m).barrasDet))) { alert("Este cálculo foi feito numa versão anterior. Clique em Recalcular e imprima de novo."); return; }
+  if (tipo==="chapa" && mats.some(m=>!(nestOpcaoEscolhida(lst,m).chapas))) { alert("Clique em Recalcular e imprima de novo."); return; }
+  const html = nestGerarPrintHtml(lst, tipo);
+  document.getElementById("qualPrintPreview").innerHTML = `<div style="padding:14px; overflow-x:auto;">${html}</div>`;
+  document.getElementById("qualidadePrintOverlay").classList.remove("hidden");
+  document.getElementById("qualImprimirAgoraBtn").onclick = ()=>imprimirComoPdf(html, `Nesting-${tipo==="chapa"?"Chapas":"Perfis"}-Lote-${lst.loteNo||""}`, { margem:"9mm", paisagem:true });
+}
 function nestRenderDetalhe(lst){
   const x = escaparHtmlPerfil, pode = nestPodeEditar(); const P = lst.params||{}; const lote = lst.loteId ? DB.lotes.find(l=>l.id===lst.loteId) : null;
   const statusPill = { importada:["Importada","var(--gray)"], calculada:["Calculada - aguardando aprovação","var(--warning)"], aprovada:["Aprovada","var(--ok)"] }[lst.status]||["-","var(--gray)"];
-  let h = `<div class="card"><div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center;"><h3 style="margin:0;">Lista do Lote ${x(lst.loteNo)} <span class="muted" style="font-weight:400;">${x(lst.pedidoTxt||"")}</span></h3><div><span class="pill" style="background:${statusPill[1]};">${statusPill[0]}</span> <button class="btn secondary btn-sm" id="nestVoltar">&larr; Voltar</button></div></div>
+  let h = `<div class="card"><div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center;"><h3 style="margin:0;">Lista do Lote ${x(lst.loteNo)} <span class="muted" style="font-weight:400;">${x(lst.pedidoTxt||"")}</span></h3><div><span class="pill" style="background:${statusPill[1]};">${statusPill[0]}</span> ${lst.plano&&lst.plano.materiais.some(m=>m.tipo==="chapa")?'<button class="btn btn-sm" id="nestImpChapas" title="Imprimir o plano de corte das chapas (nao precisa aprovar)">&#128424; Imprimir chapas</button> ':""}${lst.plano&&lst.plano.materiais.some(m=>m.tipo==="perfil")?'<button class="btn btn-sm" id="nestImpPerfis" title="Imprimir o plano de corte dos perfis/tubos (nao precisa aprovar)">&#128424; Imprimir perfis</button> ':""}<button class="btn secondary btn-sm" id="nestVoltar">&larr; Voltar</button></div></div>
    <div class="muted" style="font-size:12px; margin:4px 0 8px;">Arquivo ${x(lst.arquivo||"")} &middot; importado em ${new Date(lst.importadoEm).toLocaleString("pt-BR")} por ${x(nomeExibicao(lst.importadoPor||""))}${lote?` &middot; vinculado ao Lote ${x(lote.noLote)}`:""}</div>`;
   if (!lst.loteId) h += `<div class="field" style="max-width:360px;" data-edicao><label class="field-label">Vincular a um lote do sistema</label><select id="nestVincLote"><option value="">Escolha...</option>${(DB.lotes||[]).filter(l=>!loteEstaEncerrado(l)).map(l=>`<option value="${l.id}">${(getPedido(l.pedidoId)||{}).noPedido?"Pedido "+nPed(getPedido(l.pedidoId))+" - ":""}Lote ${x(l.noLote)} - ${x(nomesEquipamentosLote(l))}</option>`).join("")}</select></div>`;
   if ((lst.avisos||[]).length) h += `<div class="card" style="background:#FFF8E5; border-left:5px solid var(--warning);"><b>Confira:</b><br>${lst.avisos.map(x2=>x(x2)).join("<br>")}</div>`;
@@ -4403,6 +4494,8 @@ function renderNesting(){
       lst.params = { kerfPerfil:g("nestKerfP")||0, kerfChapa:g("nestKerfC")||0, minSeg:g("nestMinSeg")||300, retMin:g("nestRetMin")||500, emendasMax:parseInt(document.getElementById("nestEmMax").value)||0, minRep:Math.max(2,g("nestMinRep")||2), girar:document.getElementById("nestGirar").checked };
       bc.disabled = true; bc.textContent = "Calculando..."; setTimeout(()=>{ try { nestCalcular(lst); } catch(e) { console.error(e); alert("Falha no calculo: "+e.message); } renderNesting(); }, 30); };
     det.querySelectorAll("[data-nest-op]").forEach(r=>r.addEventListener("change", ()=>{ lst.escolhaPorMaterial = lst.escolhaPorMaterial||{}; lst.escolhaPorMaterial[r.dataset.nestOp] = parseInt(r.value); saveDB(); renderNesting(); }));
+    const bic = document.getElementById("nestImpChapas"); if (bic) bic.onclick = ()=>nestImprimir(lst, "chapa");
+    const bip = document.getElementById("nestImpPerfis"); if (bip) bip.onclick = ()=>nestImprimir(lst, "perfil");
     const ba = document.getElementById("nestAprovar"); if (ba) ba.onclick = ()=>nestAprovar(lst);
     const bd = document.getElementById("nestDesfazer"); if (bd) bd.onclick = ()=>nestDesfazer(lst);
     return;
@@ -14491,7 +14584,7 @@ async function imprimirComoPdf(htmlConteudo, titulo, opcoes){
   const doc = iframe.contentWindow.document;
   doc.open();
   doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${titulo}</title>
-    <style>@page { size: A4 portrait; margin: ${margem}; } body{margin:0;} *{-webkit-print-color-adjust:exact; print-color-adjust:exact;}</style>
+    <style>@page { size: A4 ${(opcoes && opcoes.paisagem) ? "landscape" : "portrait"}; margin: ${margem}; } body{margin:0;} *{-webkit-print-color-adjust:exact; print-color-adjust:exact;}</style>
   </head><body>${htmlConteudo}</body></html>`);
   doc.close();
   // o nome do arquivo sugerido ao salvar em PDF vem do titulo da pagina principal
