@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 232 - 04/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 234 - 08/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 232 - 04/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 234 - 08/12/2026</p>
   </div>
 </div>
 
@@ -2416,8 +2416,49 @@ function mesclarPerfilUsuario(a, b){
   if (res.pendente && outro.pendente && outro.pendente.enviadoEm === res.pendente.enviadoEm && outro.status==="rejeitado") { res.status = "rejeitado"; res.motivoRejeicao = outro.motivoRejeicao || null; }
   return res;
 }
-function mesclarDados(nuvem, local){
+/* ---- Mesclagem em 3 vias das listas comuns (itensLote, lotes, pedidos, custos...):
+   'base' e a foto dos dados na ultima vez que este aparelho sincronizou com a nuvem. Registro que NAO foi alterado
+   aqui (igual a base) assume o valor da nuvem; so o que foi alterado aqui prevalece. Assim uma aba/aparelho
+   desatualizado nao apaga mais o que outra pessoa salvou. ---- */
+let baseNuvem = null;
+const CHAVES_SEM_BASE = new Set(["logAcomp","rncsExcluidas","catalogoRnc","removidos","removidosEm","seq"]);
+function chavesListaComId(db){
+  const r = [];
+  for (const k of Object.keys(db||{})) { if (CHAVES_SEM_BASE.has(k) || COLECOES_MESCLAVEIS.includes(k)) continue; const v = db[k]; if (Array.isArray(v) && v.length && v.every(x=>x && typeof x==="object" && x.id!=null)) r.push(k); }
+  return r;
+}
+function tomarBaseNuvem(db){
+  try { const b = {}; for (const k of chavesListaComId(db)) { const m = new Map(); for (const x of db[k]) m.set(x.id, JSON.stringify(x)); b[k] = m; } baseNuvem = b; } catch(e) { baseNuvem = null; }
+}
+function mesclar3Vias(out, nuvem, local, base){
+  for (const k of new Set([...chavesListaComId(nuvem), ...chavesListaComId(local)])) {
+    const bm = base[k]; if (!bm) continue;
+    const a = Array.isArray(nuvem[k]) ? nuvem[k] : [], b = Array.isArray(local[k]) ? local[k] : [];
+    const C = new Map(a.map(x=>[x.id, x])), L = new Map(b.map(x=>[x.id, x]));
+    const res = [];
+    for (const l of b) {
+      const c = C.get(l.id), bj = bm.get(l.id), lj = JSON.stringify(l);
+      if (!c) { if (bj===undefined || lj!==bj) res.push(l); continue; }          // so aqui (novo ou alterado) ou excluido na nuvem sem alteracao aqui
+      if (bj===undefined) { res.push(l); continue; }                             // id novo nos dois lados: o daqui vence (como antes)
+      if (lj===bj) { res.push(c); continue; }                                    // nao alterado aqui: vale a nuvem
+      const cj = JSON.stringify(c);
+      if (cj===bj) { res.push(l); continue; }                                    // so alterado aqui
+      const bo = JSON.parse(bj), m = Object.assign({}, c);                       // alterado nos dois: campo a campo
+      for (const f of Object.keys(l)) if (JSON.stringify(l[f])!==JSON.stringify(bo[f])) m[f] = l[f];
+      for (const f of Object.keys(bo)) if (!(f in l) && JSON.stringify(c[f])===JSON.stringify(bo[f])) delete m[f];
+      res.push(m);
+    }
+    for (const c of a) {
+      if (L.has(c.id)) continue;
+      const bj = bm.get(c.id);
+      if (bj===undefined || JSON.stringify(c)!==bj) res.push(c);                 // novo na nuvem (ou alterado la)
+    }                                                                            // senao: excluido aqui sem alteracao na nuvem
+    out[k] = res;
+  }
+}
+function mesclarDados(nuvem, local, base){
   const out = Object.assign({}, nuvem, local);
+  if (base) { try { mesclar3Vias(out, nuvem, local, base); } catch(e) { console.error(e); } }
   const tombN = nuvem.removidos || {}, tombL = local.removidos || {};
   const removidos = {};
   for (const k of new Set([...Object.keys(tombN), ...Object.keys(tombL)])) removidos[k] = [...new Set([...(tombN[k]||[]), ...(tombL[k]||[])])];
@@ -2504,7 +2545,8 @@ async function tentarGravarNuvem(dbObj){
   if (ultimoTimestampNuvem) q = q.eq("atualizado_em", ultimoTimestampNuvem);
   const { data, error } = await q.select("atualizado_em");
   if (error) throw error;
-  if (data && data.length) { ultimoTimestampNuvem = data[0].atualizado_em || iso; return true; }
+  if (data && data.length) { ultimoTimestampNuvem = data[0].atualizado_em || iso; tomarBaseNuvem(dbObj); return true; }
+  if (!ultimoTimestampNuvem) tomarBaseNuvem(dbObj);
   return !ultimoTimestampNuvem;   // 0 linhas com versao conhecida = alguem salvou antes de nos (conflito)
 }
 async function salvarDadosNuvem(dbObj){
@@ -2513,7 +2555,8 @@ async function salvarDadosNuvem(dbObj){
   for (let tentativa = 0; tentativa < 3; tentativa++) {
     const linha = await buscarLinhaNuvem();
     ultimoTimestampNuvem = linha.atualizado_em;
-    DB = normalizarDB(mesclarDados(linha.dados || {}, DB));
+    DB = normalizarDB(mesclarDados(linha.dados || {}, DB, baseNuvem));
+    tomarBaseNuvem(linha.dados || {});
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(DB)); } catch(e) {}
     if (await tentarGravarNuvem(DB)) {
       try { mostrarToastEng("Dados atualizados", "Suas alteracoes foram somadas as que outra pessoa fez ao mesmo tempo.", null, "&#128260;", "Sistema"); } catch(e) {}
@@ -2612,7 +2655,7 @@ async function verificarNuvem(){
     if (linha.atualizado_em && linha.atualizado_em !== ultimoTimestampNuvem) {
       ultimoTimestampNuvem = linha.atualizado_em;
       const dbAntigo = DB;
-      DB = normalizarDB(linha.dados);
+      DB = normalizarDB(linha.dados); tomarBaseNuvem(DB);
       const perdidos = acharRegistrosPerdidos(dbAntigo, DB);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(DB));
       oferecerRestauracao(perdidos);
@@ -4031,36 +4074,35 @@ function nestPerfilBase(pecas, grupos, o, splits){
   return { tipo:"perfil", opcoes:{kerf,minSeg,emendas:K,retMin,padrao}, usos:[...usos.values()], padroes:[...padroes.values()].sort((a,b)=>b.qtd-a.qtd),
     barras:bins.length, barrasComprar:novas, sobraUtil:Math.round(sobraUtil), perda:Math.round(perda), totalComprimento, nEmendas, falhas,
     aproveitamento: totalComprimento ? Math.round((1 - (sobraUtil+perda)/totalComprimento)*1000)/10 : 0,
-    emendasLista: emendas.filter(e=>e.n>0).map(e=>({ ix:e.ix, n:e.n })), emendadas };
+    emendasLista: emendas.filter(e=>e.n>0).map(e=>({ ix:e.ix, n:e.n })), emendadas, sobras: bins.map(b=>b.rest) };
 }
 
 /* Emenda so quando compensa: (1) peca maior que a barra (obrigatoria) ou (2) varias pecas do MESMO comprimento
    cortadas sempre no mesmo ponto (ex.: 10 pecas de 3200 -> 10 de 3000 + 10 de 200), desde que economize barra.
    Nao se emendam sobras de medidas diferentes. */
 function nestPerfil(pecas, grupos, o){
-  o = o||{}; const K = Math.max(0, o.emendas||0), kerf = o.kerf||0, minSeg = o.minSeg||300, minRep = Math.max(2, o.minRep||4);
+  o = o||{}; const K = Math.max(0, o.emendas||0), kerf = o.kerf||0, minSeg = o.minSeg||300, minRep = Math.max(2, o.minRep||2);
   const base = nestPerfilBase(pecas, grupos, o, null);
   if (K<1) return base;
   const maxComp = Math.max(0, ...grupos.map(g=>g.comp)); const bar = o.padrao || maxComp || 6000;
   const porComp = new Map(); pecas.forEach(p=>porComp.set(p.comp, (porComp.get(p.comp)||0)+p.qtd));
-  const splits = new Map();
-  for (const [L, n] of porComp) {
+  let atual = base; const splits = new Map();
+  for (const [L, n] of [...porComp].sort((a,b)=>b[0]-a[0])) {
     if (n<minRep || L>=bar) continue;
-    const semEmenda = Math.ceil(n / Math.max(1, Math.floor((bar+kerf)/(L+kerf))));
+    const cand = []; const add = (a)=>{ const b = L - a; if (a>0 && b>=100 && a>=100 && !cand.some(c=>c.a===a)) cand.push({ a, b }); };
+    for (let m=2; m<=4; m++) add(Math.floor((bar+kerf)/m) - kerf);              // corte "padrao": 2, 3 ou 4 trechos iguais por barra
+    for (const sobra of new Set(atual.sobras||[])) { if (sobra>=100+kerf) add(L - (sobra - kerf)); }   // trecho que cabe exatamente numa sobra existente
     let melhor = null;
-    for (let m=2; m<=4; m++) {
-      const a = Math.floor((bar+kerf)/m) - kerf, b = L - a;
-      if (a<=0 || a>=L || b<minSeg) continue;
-      const na = Math.floor((bar+kerf)/(a+kerf)), nb = Math.max(1, Math.floor((bar+kerf)/(b+kerf)));
-      const barras = Math.ceil(n/na) + Math.ceil(n/nb);
-      if (barras < semEmenda && (!melhor || barras<melhor.barras)) melhor = { a, b, barras };
+    for (const c of cand) {
+      const mp = new Map(splits); mp.set(L, c);
+      const r = nestPerfilBase(pecas, grupos, o, mp);
+      const eco = atual.barras - r.barras, extra = r.nEmendas - atual.nEmendas;
+      if (r.falhas.length <= atual.falhas.length && eco >= 1 && extra <= 2.5*eco && (!melhor || r.barras < melhor.barras)) { melhor = r; melhor._c = c; }   // so emenda se economizar barra (ate 2,5 emendas por barra economizada); empate: o corte padrao (2 trechos iguais) primeiro
     }
-    if (melhor) splits.set(L, melhor);
+    if (melhor) { splits.set(L, melhor._c); atual = melhor; }
   }
-  if (!splits.size) return base;
-  const alt = nestPerfilBase(pecas, grupos, o, splits);
-  if (alt.falhas.length <= base.falhas.length && (alt.barras < base.barras || (alt.barras===base.barras && alt.totalComprimento < base.totalComprimento))) { alt.emendaPadronizada = true; return alt; }
-  return base;
+  if (atual !== base) atual.emendaPadronizada = true;
+  return atual;
 }
 
 function nestMaxRects(W, H, itens, o){
@@ -4225,7 +4267,7 @@ function nestCalcular(lst){
       entrada.opcoes[0].emendas = 0;
     } else {
       entrada.opcoes = [];
-      for (let k=0;k<=Math.min(3, P.emendasMax==null?3:P.emendasMax);k++) { const r = nestPerfil(m.pecas, est.grupos, { kerf:P.kerfPerfil||0, minSeg:P.minSeg||300, retMin:P.retMin||500, emendas:k, minRep:P.minRep||4, padrao: est.barraPadrao||6000 }); const ant = entrada.opcoes[entrada.opcoes.length-1]; if (k>1 && ant && ant.barras===r.barras && ant.nEmendas===r.nEmendas && ant.totalComprimento===r.totalComprimento) continue; entrada.opcoes.push(r); }
+      for (let k=0;k<=Math.min(3, P.emendasMax==null?3:P.emendasMax);k++) { const r = nestPerfil(m.pecas, est.grupos, { kerf:P.kerfPerfil||0, minSeg:P.minSeg||300, retMin:P.retMin||500, emendas:k, minRep:P.minRep||2, padrao: est.barraPadrao||6000 }); const ant = entrada.opcoes[entrada.opcoes.length-1]; if (k>1 && ant && ant.barras===r.barras && ant.nEmendas===r.nEmendas && ant.totalComprimento===r.totalComprimento) continue; entrada.opcoes.push(r); }
     }
     mats.push(entrada);
   }
@@ -4333,7 +4375,7 @@ function nestRenderDetalhe(lst){
     <div class="field"><label class="field-label">Menor trecho de emenda (mm)</label><input type="text" id="nestMinSeg" value="${P.minSeg??300}" inputmode="decimal"></div>
     <div class="field"><label class="field-label">Sobra aproveit&aacute;vel a partir de (mm)</label><input type="text" id="nestRetMin" value="${P.retMin??500}" inputmode="decimal"></div>
     <div class="field"><label class="field-label">Emendas por pe&ccedil;a (m&aacute;ximo a simular)</label><select id="nestEmMax">${[0,1,2,3].map(n=>`<option value="${n}" ${(P.emendasMax??3)===n?"selected":""}>${n}</option>`).join("")}</select></div>
-    <div class="field"><label class="field-label" title="Uma peca so e emendada (cortada em 2 trechos fixos) se houver pelo menos esta quantidade de pecas do mesmo comprimento e isso economizar barra. Pecas maiores que a barra sempre sao emendadas.">M&iacute;n. de pe&ccedil;as iguais para emendar</label><input type="text" id="nestMinRep" value="${P.minRep??4}" inputmode="decimal"></div>
+    <div class="field"><label class="field-label" title="Uma peca so e emendada (cortada em 2 trechos fixos) se houver pelo menos esta quantidade de pecas do mesmo comprimento e isso economizar barra. Pecas maiores que a barra sempre sao emendadas.">M&iacute;n. de pe&ccedil;as iguais para emendar</label><input type="text" id="nestMinRep" value="${P.minRep??2}" inputmode="decimal"></div>
     <div class="field"><label style="font-size:13px; display:flex; gap:6px; align-items:center; margin-top:22px;"><input type="checkbox" id="nestGirar" ${P.girar!==false?"checked":""}> Pode girar a pe&ccedil;a na chapa</label></div></div>
     <button class="btn" id="nestCalcular" data-edicao>${lst.plano?"Recalcular":"Calcular uso do material"}</button> <span class="muted" style="font-size:12px;">Usa primeiro os retalhos do Almoxarifado, depois barras/chapas inteiras. O que faltar aparece como &quot;a comprar&quot;.</span></div>`;
   if (lst.plano) {
@@ -4358,7 +4400,7 @@ function renderNesting(){
     const vl = document.getElementById("nestVincLote"); if (vl) vl.onchange = ()=>{ if (vl.value) { lst.loteId = parseInt(vl.value); saveDB(); renderNesting(); } };
     const bc = document.getElementById("nestCalcular"); if (bc) bc.onclick = ()=>{
       const g = i=>parseFloat(String(document.getElementById(i).value).replace(",","."));
-      lst.params = { kerfPerfil:g("nestKerfP")||0, kerfChapa:g("nestKerfC")||0, minSeg:g("nestMinSeg")||300, retMin:g("nestRetMin")||500, emendasMax:parseInt(document.getElementById("nestEmMax").value)||0, minRep:Math.max(2,g("nestMinRep")||4), girar:document.getElementById("nestGirar").checked };
+      lst.params = { kerfPerfil:g("nestKerfP")||0, kerfChapa:g("nestKerfC")||0, minSeg:g("nestMinSeg")||300, retMin:g("nestRetMin")||500, emendasMax:parseInt(document.getElementById("nestEmMax").value)||0, minRep:Math.max(2,g("nestMinRep")||2), girar:document.getElementById("nestGirar").checked };
       bc.disabled = true; bc.textContent = "Calculando..."; setTimeout(()=>{ try { nestCalcular(lst); } catch(e) { console.error(e); alert("Falha no calculo: "+e.message); } renderNesting(); }, 30); };
     det.querySelectorAll("[data-nest-op]").forEach(r=>r.addEventListener("change", ()=>{ lst.escolhaPorMaterial = lst.escolhaPorMaterial||{}; lst.escolhaPorMaterial[r.dataset.nestOp] = parseInt(r.value); saveDB(); renderNesting(); }));
     const ba = document.getElementById("nestAprovar"); if (ba) ba.onclick = ()=>nestAprovar(lst);
@@ -8512,6 +8554,7 @@ async function carregarDadosEIniciar(email){
     const nuvemVazia = !linha.dados || !Object.keys(linha.dados).length;
     const dbLocalAntes = nuvemVazia ? null : loadDB();
     DB = nuvemVazia ? loadDB() : normalizarDB(linha.dados);
+    if (!nuvemVazia) tomarBaseNuvem(DB);
     const perdidosNoLogin = dbLocalAntes ? acharRegistrosPerdidos(dbLocalAntes, DB) : {};
     localStorage.setItem(STORAGE_KEY, JSON.stringify(DB));
     atualizarStatusSync("sincronizado");
@@ -14205,7 +14248,7 @@ async function adminDiagnosticoSync(forcar){
     const nuv = linha.dados || {};
     if (forcar) {
       ultimoTimestampNuvem = linha.atualizado_em;
-      DB = normalizarDB(mesclarDados(nuv, DB));
+      DB = normalizarDB(mesclarDados(nuv, DB, baseNuvem)); tomarBaseNuvem(nuv);
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(DB)); } catch(e) {}
       if (!(await tentarGravarNuvem(DB))) await salvarDadosNuvem(DB);
       renderAdmin(); verificarAvisosCadastros();
