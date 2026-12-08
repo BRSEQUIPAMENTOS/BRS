@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 235 - 08/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 238 - 08/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 235 - 08/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 238 - 08/12/2026</p>
   </div>
 </div>
 
@@ -4007,8 +4007,8 @@ function nestPerfilBase(pecas, grupos, o, splits){
   o = o||{}; splits = splits||new Map(); const kerf = o.kerf||0, minSeg = o.minSeg||300, K = Math.max(0, o.emendas||0), retMin = o.retMin||500;
   const pcs = []; let grpSeq = 0; const emendas = [];
   pecas.forEach((p,ix)=>{ for (let i=0;i<p.qtd;i++) {
-    const sp = splits.get(p.comp);
-    if (sp) { const grp = "g"+(grpSeq++); pcs.push({ id:pcs.length, ix, comp:sp.a, grp, seg:[1,2], cod:p.codPeca||"", desc:p.descPeca||"" }); pcs.push({ id:pcs.length, ix, comp:sp.b, grp, seg:[2,2], cod:p.codPeca||"", desc:p.descPeca||"" }); emendas.push({ pc:grp, ix, n:1 }); }
+    const sp = splits.get(p.comp); if (sp) { sp.usados = sp.usados||0; }
+    if (sp && sp.usados < (sp.k==null ? Infinity : sp.k)) { sp.usados++; const grp = "g"+(grpSeq++); pcs.push({ id:pcs.length, ix, comp:sp.a, grp, seg:[1,2], cod:p.codPeca||"", desc:p.descPeca||"" }); pcs.push({ id:pcs.length, ix, comp:sp.b, grp, seg:[2,2], cod:p.codPeca||"", desc:p.descPeca||"" }); emendas.push({ pc:grp, ix, n:1 }); }
     else pcs.push({ id:pcs.length, ix, comp:p.comp, cod:p.codPeca||"", desc:p.descPeca||"" });
   } });
   pcs.sort((a,b)=>b.comp-a.comp || a.id-b.id);
@@ -4087,18 +4087,26 @@ function nestPerfil(pecas, grupos, o){
   if (K<1) return base;
   const maxComp = Math.max(0, ...grupos.map(g=>g.comp)); const bar = o.padrao || maxComp || 6000;
   const porComp = new Map(); pecas.forEach(p=>porComp.set(p.comp, (porComp.get(p.comp)||0)+p.qtd));
+  const clonar = mp => { const r = new Map(); mp.forEach((v,k)=>r.set(k, { a:v.a, b:v.b, k:v.k })); return r; };
   let atual = base; const splits = new Map();
   for (const [L, n] of [...porComp].sort((a,b)=>b[0]-a[0])) {
     if (n<minRep || L>=bar) continue;
-    const cand = []; const add = (a)=>{ const b = L - a; if (a>0 && b>=100 && a>=100 && !cand.some(c=>c.a===a)) cand.push({ a, b }); };
-    for (let m=2; m<=4; m++) add(Math.floor((bar+kerf)/m) - kerf);              // corte "padrao": 2, 3 ou 4 trechos iguais por barra
+    const cand = []; const add = (a, std)=>{ const b = L - a; if (a>0 && b>=100 && a>=100 && !cand.some(c=>c.a===a)) cand.push({ a, b, std:!!std }); };
+    for (let m=2; m<=4; m++) add(Math.floor((bar+kerf)/m) - kerf, true);              // corte "padrao": 2, 3 ou 4 trechos iguais por barra
     for (const sobra of new Set(atual.sobras||[])) { if (sobra>=100+kerf) add(L - (sobra - kerf)); }   // trecho que cabe exatamente numa sobra existente
+    const ks = []; for (let k=1;k<=n;k++) if (k<=12 || k===n) ks.push(k);        // emendar so k das n pecas iguais (todas, ou so as necessarias)
     let melhor = null;
-    for (const c of cand) {
-      const mp = new Map(splits); mp.set(L, c);
+    for (const c of cand) for (const k of ks) {
+      const mp = clonar(splits); mp.set(L, { a:c.a, b:c.b, k });
       const r = nestPerfilBase(pecas, grupos, o, mp);
       const eco = atual.barras - r.barras, extra = r.nEmendas - atual.nEmendas;
-      if (r.falhas.length <= atual.falhas.length && eco >= 1 && extra <= 2.5*eco && (!melhor || r.barras < melhor.barras)) { melhor = r; melhor._c = c; }   // so emenda se economizar barra (ate 2,5 emendas por barra economizada); empate: o corte padrao (2 trechos iguais) primeiro
+      const padrao = c.std && k===n;   // MESMO corte repetido em todas as pecas iguais (ex.: 3000 + 930): o operador repete a mesma medida
+      const nota = x => [x.barras, x._pad?0:1, x.nEmendas];
+      r._pad = padrao;
+      if (r.falhas.length <= atual.falhas.length && eco >= 1 && (padrao || extra <= 2.5*eco)) {   // so emenda se economizar barra
+        const a1 = nota(r), b1 = melhor ? nota(melhor) : null;
+        if (!melhor || a1[0]<b1[0] || (a1[0]===b1[0] && (a1[1]<b1[1] || (a1[1]===b1[1] && a1[2]<b1[2])))) { melhor = r; melhor._c = { a:c.a, b:c.b, k }; }   // menos barras; empate: corte padrao repetido; depois menos emendas
+      }
     }
     if (melhor) { splits.set(L, melhor._c); atual = melhor; }
   }
@@ -4413,7 +4421,7 @@ function nestGerarPrintHtml(lst, tipo){
         h += `<div style="${quebra()} page-break-inside:avoid;">` + cab(`Chapa ${i+1} de ${o.chapas.length}`) + (i===0?aviso:"") +
           `<div style="font-size:14px; font-weight:700; margin-bottom:3px;">${x(m.descricao)} <span style="font-weight:400; color:#546E7A; font-size:11px;">${x(m.codigo)}</span></div>
            <div style="font-size:12px; margin-bottom:6px;">Chapa <b>${nestFmtMm(c.comp)} x ${nestFmtMm(c.larg)} mm</b> &middot; origem: <b>${c.retalho?"retalho":(c.virtual?"A COMPRAR (chapa nova)":"estoque")}</b> &middot; aproveitamento ${c.aprov}% &middot; folga de corte ${(o.opcoes||{}).kerf||0} mm &middot; ${c.colocados.length} pe&ccedil;a(s)</div>` +
-          nestSvgChapaImp(lst, m.codigo, c, 940) +
+          nestSvgChapaImp(lst, m.codigo, c, Math.max(240, Math.round(940*c.comp/Math.max(...(o.chapas||[c]).map(z=>z.comp))))) +
           `<table style="width:100%; border-collapse:collapse; margin-top:8px;"><tr><th style="${TH}width:30px;">N&ordm;</th><th style="${TH}">Pe&ccedil;a</th><th style="${TH}">C&oacute;digo</th><th style="${TH}width:120px;">Medida (mm)</th><th style="${TH}width:70px;">Girada</th><th style="${TH}width:60px;">Cortada</th></tr>` +
           c.colocados.map((p,k)=>{ const pi = nestPecaInfo(lst, m.codigo, p.ix); return `<tr><td style="${TD}"><b>${k+1}</b></td><td style="${TD}">${x(pi.desc||"-")}</td><td style="${TD}">${x(pi.cod||"-")}</td><td style="${TD}">${nestFmtMm(p.w)} x ${nestFmtMm(p.h)}</td><td style="${TD}">${p.rot?"sim":""}</td><td style="${TD}">&#9744;</td></tr>`; }).join("") + `</table>` + rodape + `</div>`;
       });
@@ -4424,12 +4432,12 @@ function nestGerarPrintHtml(lst, tipo){
       const lista = [...grupos.values()].sort((a,b)=>b.qtd-a.qtd);
       h += `<div style="${quebra()}">` + cab(`${o.barras} barra(s) &middot; ${o.nEmendas} emenda(s)`) + aviso +
         `<div style="font-size:14px; font-weight:700; margin-bottom:3px;">${x(m.descricao)} <span style="font-weight:400; color:#546E7A; font-size:11px;">${x(m.codigo)} &middot; ${mat.totalPecas} pe&ccedil;a(s)</span></div>
-         <div style="font-size:12px; margin-bottom:6px;">Estoque a usar: ${o.usos.length ? o.usos.map(u=>`<b>${u.qtd} x ${nestFmtMm(u.comp)} mm</b> (${origem(u)})`).join(" &middot; ") : "-"} &middot; folga de corte ${(o.opcoes||{}).kerf||0} mm</div>`;
+         <div style="font-size:11px; color:#546E7A; margin-bottom:3px;">Desenhos na mesma escala: a mesma medida tem sempre o mesmo comprimento no desenho.</div><div style="font-size:12px; margin-bottom:6px;">Estoque a usar: ${o.usos.length ? o.usos.map(u=>`<b>${u.qtd} x ${nestFmtMm(u.comp)} mm</b> (${origem(u)})`).join(" &middot; ") : "-"} &middot; folga de corte ${(o.opcoes||{}).kerf||0} mm</div>`;
       lista.forEach((g,gi)=>{
         const b = g.b;
         h += `<div style="border:1px solid #CFD8DC; border-radius:4px; padding:6px 8px; margin-bottom:8px; page-break-inside:avoid;">
           <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:4px;"><div><b>Padr&atilde;o ${gi+1}</b> &mdash; cortar <b>${g.qtd} barra${g.qtd>1?"s":""}</b> de <b>${nestFmtMm(b.comp)} mm</b> (${origem(b)})</div><div>Cortadas: &#9744;</div></div>` +
-          nestSvgBarraImp(lst, m.codigo, b, 1000) +
+          nestSvgBarraImp(lst, m.codigo, b, Math.max(160, Math.round(1000*b.comp/Math.max(...(o.barrasDet||[b]).map(z=>z.comp))))) +
           `<div style="font-size:11px; margin-top:4px; line-height:1.5;">` + b.cuts.map((c,k)=>{ const pi = nestPecaInfo(lst, m.codigo, c.ix); return `<b>${k+1}</b>) ${nestFmtMm(c.len)} mm${c.total>1?` <span style="color:#B71C1C;">(emenda ${c.parte}/${c.total})</span>`:""} &ndash; ${x(pi.desc||pi.cod||"pe&ccedil;a")}${pi.cod&&pi.desc?" ("+x(pi.cod)+")":""}`; }).join(" &nbsp;&middot;&nbsp; ") + (b.rest>0 ? ` &nbsp;&middot;&nbsp; <span style="color:#546E7A;">sobra ${nestFmtMm(b.rest)} mm</span>` : "") + `</div></div>`;
       });
       if ((o.emendadas||[]).length) h += `<div style="border-left:4px solid #B71C1C; background:#FDECEA; padding:6px 10px; font-size:11.5px; margin-top:4px; page-break-inside:avoid;"><b>Pe&ccedil;as emendadas (unir/soldar ap&oacute;s o corte):</b><ul style="margin:3px 0 0 18px; padding:0;">${o.emendadas.map(e=>{ const pi = nestPecaInfo(lst, m.codigo, e.ix); return `<li>${x(pi.desc||pi.cod||"pe&ccedil;a")} (${nestFmtMm(e.comp)} mm): ${e.segs.map(nestFmtMm).join(" + ")} mm</li>`; }).join("")}</ul></div>`;
