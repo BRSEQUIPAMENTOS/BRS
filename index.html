@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 239 - 09/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 240 - 09/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 239 - 09/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 240 - 09/12/2026</p>
   </div>
 </div>
 
@@ -4100,13 +4100,13 @@ function nestPerfil(pecas, grupos, o){
       if (estiloPadrao && !(c.std && k===n)) continue;   // estilo padronizado: so o mesmo corte repetido em TODAS as pecas iguais
       const mp = clonar(splits); mp.set(L, { a:c.a, b:c.b, k });
       const r = nestPerfilBase(pecas, grupos, o, mp);
-      const eco = atual.barras - r.barras, extra = r.nEmendas - atual.nEmendas;
-      const padrao = c.std && k===n;   // MESMO corte repetido em todas as pecas iguais (ex.: 3000 + 930): o operador repete a mesma medida
-      const nota = x => [x.barras, x._pad?0:1, x.nEmendas];
-      r._pad = padrao;
-      if (r.falhas.length <= atual.falhas.length && eco >= 1 && (estiloPadrao || extra <= 2.5*eco)) {   // estilo menor custo: limita emendas por barra economizada   // so emenda se economizar barra
+      // economia = barras A COMPRAR a menos (se igual, barras usadas a menos, incluindo retalhos)
+      const dc = (atual.barrasComprar||0) - (r.barrasComprar||0), db = atual.barras - r.barras;
+      const eco = dc>0 ? dc : (dc===0 ? db : -1), extra = r.nEmendas - atual.nEmendas;
+      const nota = x => [x.barrasComprar||0, x.barras, x.nEmendas];
+      if (r.falhas.length <= atual.falhas.length && eco >= 1 && (estiloPadrao || extra <= 2.5*eco)) {   // so emenda se economizar barra; estilo menor custo limita emendas por barra economizada
         const a1 = nota(r), b1 = melhor ? nota(melhor) : null;
-        if (!melhor || a1[0]<b1[0] || (a1[0]===b1[0] && (a1[1]<b1[1] || (a1[1]===b1[1] && a1[2]<b1[2])))) { melhor = r; melhor._c = { a:c.a, b:c.b, k }; }   // menos barras; empate: corte padrao repetido; depois menos emendas
+        if (!melhor || a1[0]<b1[0] || (a1[0]===b1[0] && (a1[1]<b1[1] || (a1[1]===b1[1] && a1[2]<b1[2])))) { melhor = r; melhor._c = { a:c.a, b:c.b, k }; }   // menos barras a comprar, depois menos barras, depois menos emendas
       }
     }
     if (melhor) { splits.set(L, melhor._c); atual = melhor; }
