@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 240 - 09/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 241 - 09/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 240 - 09/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 241 - 09/12/2026</p>
   </div>
 </div>
 
@@ -2344,7 +2344,7 @@ function initSupabase(){
   try {
     if (window.supabase && window.supabase.createClient) {
       supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-        auth: { storage: storageSessaoAuth }
+        auth: { storage: storageSessaoAuth, lock: async (nome, tempo, fn)=>await fn() }   // sem trava entre abas: uma aba parada nao bloqueia as consultas das outras
       });
       supabaseClient.auth.onAuthStateChange((event, session)=>{
         if (event === "PASSWORD_RECOVERY") {
@@ -8661,7 +8661,13 @@ async function carregarDadosEIniciar(email){
     const tMuitoLento = setTimeout(()=>{ const m = document.getElementById("loginMsg"); if (m) m.innerHTML = '<span style="color:#8A8F87;">Os dados da equipe estao grandes (muitas fotos) e a carga esta lenta. Continue aguardando, pode levar ate 4 minutos. Depois mova as fotos para o armazenamento para ficar rapido.</span>'; }, 25000);
     const tLento = setTimeout(()=>{ const m = document.getElementById("loginMsg"); if (m) m.innerHTML = '<span style="color:#8A8F87;">Carregando os dados da equipe... o servidor esta demorando (pode estar acordando). Aguarde, nao feche a pagina.</span>'; }, 4000);
     let linha;
-    try { linha = await comTimeout(buscarLinhaNuvem(), 240000, "o servidor demorou demais para responder (4 min)"); } finally { clearTimeout(tLento); clearTimeout(tMuitoLento); }
+    try {
+      // tenta de novo a cada 30 s (uma requisicao travada nao prende o carregamento); a ultima tentativa espera ate 4 min
+      for (let tent=1; !linha; tent++) {
+        try { linha = await comTimeout(buscarLinhaNuvem(), tent<4 ? 30000 : 240000, "o servidor demorou demais para responder (" + (tent<4 ? "30 s" : "4 min") + ")"); }
+        catch(eT) { if (tent>=4 || (eT && eT.message && !/demorou demais/.test(eT.message))) throw eT; }
+      }
+    } finally { clearTimeout(tLento); clearTimeout(tMuitoLento); }
     ultimoTimestampNuvem = linha.atualizado_em;
     const nuvemVazia = !linha.dados || !Object.keys(linha.dados).length;
     const dbLocalAntes = nuvemVazia ? null : loadDB();
