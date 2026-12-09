@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 238 - 08/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 239 - 09/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 238 - 08/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 239 - 09/12/2026</p>
   </div>
 </div>
 
@@ -4082,7 +4082,7 @@ function nestPerfilBase(pecas, grupos, o, splits){
    cortadas sempre no mesmo ponto (ex.: 10 pecas de 3200 -> 10 de 3000 + 10 de 200), desde que economize barra.
    Nao se emendam sobras de medidas diferentes. */
 function nestPerfil(pecas, grupos, o){
-  o = o||{}; const K = Math.max(0, o.emendas||0), kerf = o.kerf||0, minSeg = o.minSeg||300, minRep = Math.max(2, o.minRep||2);
+  o = o||{}; const K = Math.max(0, o.emendas||0), kerf = o.kerf||0, minSeg = o.minSeg||300, minRep = Math.max(2, o.minRep||2), estiloPadrao = o.estilo==='padrao';
   const base = nestPerfilBase(pecas, grupos, o, null);
   if (K<1) return base;
   const maxComp = Math.max(0, ...grupos.map(g=>g.comp)); const bar = o.padrao || maxComp || 6000;
@@ -4097,13 +4097,14 @@ function nestPerfil(pecas, grupos, o){
     const ks = []; for (let k=1;k<=n;k++) if (k<=12 || k===n) ks.push(k);        // emendar so k das n pecas iguais (todas, ou so as necessarias)
     let melhor = null;
     for (const c of cand) for (const k of ks) {
+      if (estiloPadrao && !(c.std && k===n)) continue;   // estilo padronizado: so o mesmo corte repetido em TODAS as pecas iguais
       const mp = clonar(splits); mp.set(L, { a:c.a, b:c.b, k });
       const r = nestPerfilBase(pecas, grupos, o, mp);
       const eco = atual.barras - r.barras, extra = r.nEmendas - atual.nEmendas;
       const padrao = c.std && k===n;   // MESMO corte repetido em todas as pecas iguais (ex.: 3000 + 930): o operador repete a mesma medida
       const nota = x => [x.barras, x._pad?0:1, x.nEmendas];
       r._pad = padrao;
-      if (r.falhas.length <= atual.falhas.length && eco >= 1 && (padrao || extra <= 2.5*eco)) {   // so emenda se economizar barra
+      if (r.falhas.length <= atual.falhas.length && eco >= 1 && (estiloPadrao || extra <= 2.5*eco)) {   // estilo menor custo: limita emendas por barra economizada   // so emenda se economizar barra
         const a1 = nota(r), b1 = melhor ? nota(melhor) : null;
         if (!melhor || a1[0]<b1[0] || (a1[0]===b1[0] && (a1[1]<b1[1] || (a1[1]===b1[1] && a1[2]<b1[2])))) { melhor = r; melhor._c = { a:c.a, b:c.b, k }; }   // menos barras; empate: corte padrao repetido; depois menos emendas
       }
@@ -4276,7 +4277,17 @@ function nestCalcular(lst){
       entrada.opcoes[0].emendas = 0;
     } else {
       entrada.opcoes = [];
-      for (let k=0;k<=Math.min(3, P.emendasMax==null?3:P.emendasMax);k++) { const r = nestPerfil(m.pecas, est.grupos, { kerf:P.kerfPerfil||0, minSeg:P.minSeg||300, retMin:P.retMin||500, emendas:k, minRep:P.minRep||2, padrao: est.barraPadrao||6000 }); const ant = entrada.opcoes[entrada.opcoes.length-1]; if (k>1 && ant && ant.barras===r.barras && ant.nEmendas===r.nEmendas && ant.totalComprimento===r.totalComprimento) continue; entrada.opcoes.push(r); }
+      const kmax = Math.min(3, P.emendasMax==null?3:P.emendasMax);
+      const op0 = { kerf:P.kerfPerfil||0, minSeg:P.minSeg||300, retMin:P.retMin||500, minRep:P.minRep||2, padrao: est.barraPadrao||6000 };
+      const igual = (a,b)=>a.barras===b.barras && a.nEmendas===b.nEmendas && a.totalComprimento===b.totalComprimento && JSON.stringify((a.padroes||[]).map(p=>p.texto))===JSON.stringify((b.padroes||[]).map(p=>p.texto));
+      const r0 = nestPerfil(m.pecas, est.grupos, Object.assign({ emendas:0 }, op0)); r0.rotulo = "Sem emenda"; entrada.opcoes.push(r0);
+      for (let k=1;k<=kmax;k++) {
+        const rc = nestPerfil(m.pecas, est.grupos, Object.assign({ emendas:k, estilo:"custo" }, op0)), rp = nestPerfil(m.pecas, est.grupos, Object.assign({ emendas:k, estilo:"padrao" }, op0));
+        const suf = k>1 ? ` (at&eacute; ${k} emendas por pe&ccedil;a)` : "";
+        const mesma = igual(rc, rp);
+        if (!entrada.opcoes.some(o2=>igual(o2, rc))) { rc.rotulo = (mesma ? "Com emenda" : "Com emenda &ndash; menor custo") + suf; entrada.opcoes.push(rc); }
+        if (!mesma && !entrada.opcoes.some(o2=>igual(o2, rp))) { rp.rotulo = "Com emenda &ndash; corte padronizado (mesmo corte repetido)" + suf; entrada.opcoes.push(rp); }
+      }
     }
     mats.push(entrada);
   }
@@ -4354,7 +4365,7 @@ function nestResultadoMaterial(lst, m, pode){
   if (m.tipo==="perfil") {
     h += `<table style="margin:6px 0;"><tr><th>Op&ccedil;&atilde;o</th><th>Barras usadas</th><th>A comprar</th><th>Sobra &uacute;til (mm)</th><th>Perda (mm)</th><th>Aproveit.</th><th>Emendas</th></tr>` +
       m.opcoes.map((op,i)=>{ const sel = ((lst.escolhaPorMaterial||{})[m.codigo]??0)===i; const rec = nestMelhorOpcao(m)===i;
-        return `<tr style="${sel?"background:#EEF6E6;":""}"><td><label><input type="radio" name="nestOp-${x(m.codigo)}" data-nest-op="${x(m.codigo)}" value="${i}" ${sel?"checked":""} ${(!pode||lst.status==="aprovada")?"disabled":""}> ${i===0?"Sem emenda":i+" emenda"+(i>1?"s":"")+" por pe&ccedil;a"} ${rec?'<span class="pill" style="background:var(--ok);">melhor</span>':""}</label></td><td>${op.barras}</td><td>${op.barrasComprar||0}</td><td>${nestFmtMm(op.sobraUtil)}</td><td>${nestFmtMm(op.perda)}</td><td>${op.aproveitamento}%</td><td>${op.nEmendas}</td></tr>`; }).join("") + `</table>`;
+        return `<tr style="${sel?"background:#EEF6E6;":""}"><td><label><input type="radio" name="nestOp-${x(m.codigo)}" data-nest-op="${x(m.codigo)}" value="${i}" ${sel?"checked":""} ${(!pode||lst.status==="aprovada")?"disabled":""}> ${op.rotulo || (i===0?"Sem emenda":i+" emenda"+(i>1?"s":"")+" por pe&ccedil;a")} ${rec?'<span class="pill" style="background:var(--ok);">melhor</span>':""}</label></td><td>${op.barras}</td><td>${op.barrasComprar||0}</td><td>${nestFmtMm(op.sobraUtil)}</td><td>${nestFmtMm(op.perda)}</td><td>${op.aproveitamento}%</td><td>${op.nEmendas}</td></tr>`; }).join("") + `</table>`;
     h += `<div style="font-size:12.5px; margin:4px 0;"><b>Estoque a usar:</b> ` + (o.usos.length ? o.usos.map(u=>`${u.qtd} x ${nestFmtMm(u.comp)} mm${u.retalho?' <span class="pill" style="background:#6A1B9A;">retalho</span>':""}${u.virtual?' <span class="pill" style="background:var(--warning);">comprar</span>':""}`).join(" &middot; ") : "-") + `</div>`;
     h += `<details><summary style="cursor:pointer; font-size:12.5px; font-weight:700;">Padr&otilde;es de corte (&quot;*&quot; = peça emendada)</summary><table style="font-size:12px; margin-top:4px;"><tr><th>Barras</th><th>Origem</th><th>Cortes (mm)</th></tr>` + o.padroes.map(p=>`<tr><td>${p.qtd}</td><td>${nestFmtMm(p.comp)} mm${p.retalho?" (retalho)":""}${p.virtual?" (comprar)":""}</td><td>${x(p.texto)}</td></tr>`).join("") + `</table></details>`;
     if ((o.emendadas||[]).length) h += `<details style="margin-top:4px;"><summary style="cursor:pointer; font-size:12.5px; font-weight:700;">Pe&ccedil;as emendadas (${o.emendadas.length})</summary><ul style="font-size:12.5px; margin:4px 0 0 18px;">${o.emendadas.map(e=>`<li>${x(nestPecaRot(lst,m.codigo,e.ix))}: ${e.segs.map(nestFmtMm).join(" + ")} mm (${e.segs.length-1} emenda${e.segs.length>2?"s":""})</li>`).join("")}</ul></details>`;
