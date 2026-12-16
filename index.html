@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 246 - 16/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 247 - 16/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 246 - 16/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 247 - 16/12/2026</p>
   </div>
 </div>
 
@@ -837,7 +837,7 @@
   </nav>
   <main class="main">
     <section id="exppage-resumo" class="page active">
-      <div class="banner"><h1>Expedicao</h1><p>Selecione o Pedido e marque a situacao de cada Lote</p></div>
+      <div class="banner"><h1>Expedicao</h1><p>Selecione o Pedido e marque a situacao de cada equipamento, peca e conjunto do Lote</p></div>
       <div class="card">
         <div class="field" style="max-width:400px;"><label class="field-label">Selecione o Pedido</label><select id="expPedidoSelect"></select></div>
         <div id="expResumoPedido" style="margin-top:6px; font-weight:600;"></div>
@@ -2119,6 +2119,14 @@ function normalizarDB(db){
     delete l.itemPedido;
   });
   if (!db.pecasAvulsas) db.pecasAvulsas = [];
+  db.lotes.forEach(l=>{ // v245 guardava a situacao por lote; agora e por equipamento/peca
+    if (l.expedicao && !l.expItens) {
+      l.expItens = {};
+      for (const id of (l.equipamentoIds||[])) l.expItens["equipamento|"+id] = Object.assign({}, l.expedicao);
+      for (const pc of db.pecasAvulsas.filter(p=>p.loteId===l.id)) l.expItens["peca|"+pc.id] = Object.assign({}, l.expedicao);
+    }
+    delete l.expedicao;
+  });
   db.pecasAvulsas.forEach(p=>{ if (!p.quantidade) p.quantidade = 1; if (p.custoEstimado===undefined) p.custoEstimado = null; p.itemPedido = p.itemPedido ? String(p.itemPedido) : "1"; });
   { // ordem dos lotes por pedido (sequencial 1..n, sem buracos)
     const grupos = new Map();
@@ -4589,12 +4597,12 @@ function gpDadosSetor(id){
     const romAb = (DB.rncs||[]).filter(r=>r.tipo==="rom" && !rncFinalizada(r)); chips.push(gpChip("ROMs em andamento", romAb.length));
     ab.sort((a,b)=>String(a.data||"").localeCompare(String(b.data||""))).slice(0,5).forEach(r=>linhas.push(gpLinha("var(--warning)", `RNC ${numRnc(r.sequencia)} - ${x(r.equipamentoNome||r.descricao||"")} <span class="muted">(${isoParaBR(r.data||"")})</span>`)));
   } else if (id==="expedicao") {
-    const ls = DB.lotes.filter(l=>!loteEstaEncerrado(l) || (l.expedicao && l.expedicao.expedido));
-    const lib = ls.filter(l=>l.expedicao && l.expedicao.liberadoExpedicao && !l.expedicao.expedido);
-    const car = ls.filter(l=>l.expedicao && l.expedicao.liberadoCarregamento && !l.expedicao.expedido);
-    const exp = ls.filter(l=>l.expedicao && l.expedicao.expedido);
+    const its = []; DB.lotes.filter(l=>!loteEstaEncerrado(l) || l.expItens).forEach(l=>expItensDoLote(l).forEach(it=>its.push({ l, it, st: expEstadoItem(l, it.key) })));
+    const lib = its.filter(z=>z.st.liberadoExpedicao && !z.st.liberadoCarregamento && !z.st.expedido);
+    const car = its.filter(z=>z.st.liberadoCarregamento && !z.st.expedido);
+    const exp = its.filter(z=>z.st.expedido);
     chips.push(gpChip("Liberados p/ expedição", lib.length), gpChip("Liberados p/ carregamento", car.length, car.length?"var(--warning)":""), gpChip("Expedidos", exp.length));
-    car.slice(0,4).forEach(l=>{ const p = getPedido(l.pedidoId); linhas.push(gpLinha("var(--info)", `Lote ${x(l.noLote)} ${p?"- Pedido "+x(nPed(p)):""} liberado para carregamento`)); });
+    car.slice(0,4).forEach(z=>{ const p = getPedido(z.l.pedidoId); linhas.push(gpLinha("var(--info)", `Lote ${x(z.l.noLote)} - ${x(z.it.nome)} ${p?"(Pedido "+x(nPed(p))+")":""} liberado para carregamento`)); });
   } else if (id==="gestao") {
     const mine = atvAcompMinhasGestor().filter(a=>!a.concluida); const atr = mine.filter(a=>a.prazo && a.prazo<hojeISO);
     chips.push(gpChip("Minhas atividades", mine.length), gpChip("Atrasadas", atr.length, atr.length?"var(--danger)":""), gpChip("Cadastros p/ aprovar", contarPerfisPendentes(), contarPerfisPendentes()?"var(--warning)":""));
@@ -9822,13 +9830,20 @@ function relLinhasAtv6(lista, rotulo){
 function relFaixa(txt, cor){ return `<tr><td colspan="6" style="padding:7px 10px; background:${cor||"#E3ECDC"}; border:1px solid #C9D6BF; font-size:13.5px; font-weight:bold; color:#14462E;">${txt}</td></tr>`; }
 function relLinhaObs(txt){ return txt ? `<tr><td colspan="6" style="padding:5px 10px; background:#FFF8E1; border:1px solid #EADFB5; font-size:12.5px;"><b>Obs.:</b> ${txt}</td></tr>` : ""; }
 function relLinhaExpedicao(lote){
-  const ex = lote.expedicao || {};
-  const itens = EXP_ETAPAS.map(et=>{
-    const x = ex[et.chave];
-    const data = x && x.em ? " (" + isoParaBR(String(x.em).slice(0,10)) + ")" : "";
-    return x ? `<span style="color:#1F6C47; font-weight:bold;">&#9745; ${et.rotulo}${data}</span>` : `<span style="color:#8A8F87;">&#9744; ${et.rotulo}</span>`;
-  });
-  return `<tr><td colspan="6" style="padding:5px 10px; border:1px solid #DDE5D6; background:#FAFCF8; font-size:12.5px;"><b>Expedi&ccedil;&atilde;o:</b> ${itens.join(" &nbsp;&nbsp;|&nbsp;&nbsp; ")}</td></tr>`;
+  const itens = expItensDoLote(lote);
+  if (!itens.length) return "";
+  const td = `padding:4px 10px; border:1px solid #DDE5D6; font-size:12.5px;`;
+  let h = `<tr><td colspan="6" style="padding:4px 10px; border:1px solid #DDE5D6; background:#EEF4E8; font-size:12px; font-weight:bold; color:#14462E;">Expedi&ccedil;&atilde;o &ndash; Lote ${escaparHtmlSimples(lote.noLote)}</td></tr>`;
+  for (const it of itens) {
+    const st = expEstadoItem(lote, it.key);
+    const marcas = EXP_ETAPAS.map(et=>{
+      const x = st[et.chave];
+      const data = x && x.em ? " (" + isoParaBR(String(x.em).slice(0,10)) + ")" : "";
+      return x ? `<span style="color:#1F6C47; font-weight:bold;">&#9745; ${et.rotulo}${data}</span>` : `<span style="color:#8A8F87;">&#9744; ${et.rotulo}</span>`;
+    }).join(" &nbsp;|&nbsp; ");
+    h += `<tr><td colspan="6" style="${td}"><b>${it.tipo==="equipamento" ? "Equipamento" : "Pe&ccedil;a/conjunto"}:</b> ${escaparHtmlSimples(it.nome)}${it.qtd>1 ? " (x"+it.qtd+")" : ""} &nbsp;&ndash;&nbsp; ${marcas}</td></tr>`;
+  }
+  return h;
 }
 function gerarSecaoPedido(pedido){
   const dataEntrada = parseDate(pedido.dataEntrada);
@@ -9845,7 +9860,7 @@ function gerarSecaoPedido(pedido){
   const corpoLote = lote=>{
     const alvos = [...(lote.equipamentoIds||[]).map(id=>{const e=getEquipamento(id);return {tipo:"equip",id,nome:e?e.nome:"?"};}), ...DB.pecasAvulsas.filter(x=>x.loteId===lote.id).map(x=>({tipo:"peca",id:x.id,nome:x.nome}))];
     const eqs = alvos.filter(a=>a.tipo==="equip").map(a=>escaparHtmlSimples(a.nome)), pcs = alvos.filter(a=>a.tipo==="peca").map(a=>escaparHtmlSimples(a.nome));
-    let r = faixaLote(lote) + relLinhaExpedicao(lote) + ((eqs.length||pcs.length) ? `<tr><td colspan="6" style="padding:5px 10px; border:1px solid #DDE5D6; background:#FAFCF8; font-size:12.5px;">${[eqs.length?`<b>Equipamentos:</b> ${eqs.join("; ")}`:"", pcs.length?`<b>Conjuntos/pe&ccedil;as:</b> ${pcs.join("; ")}`:""].filter(Boolean).join(" &nbsp;|&nbsp; ")}</td></tr>` : "") + relLinhaObs(juntaObs(lote.obsAcomp, obsLista(x=>x.pedidoId===pedido.id && x.loteId===lote.id)));
+    let r = faixaLote(lote) + ((eqs.length||pcs.length) ? `<tr><td colspan="6" style="padding:5px 10px; border:1px solid #DDE5D6; background:#FAFCF8; font-size:12.5px;">${[eqs.length?`<b>Equipamentos:</b> ${eqs.join("; ")}`:"", pcs.length?`<b>Conjuntos/pe&ccedil;as:</b> ${pcs.join("; ")}`:""].filter(Boolean).join(" &nbsp;|&nbsp; ")}</td></tr>` : "") + relLinhaExpedicao(lote) + relLinhaObs(juntaObs(lote.obsAcomp, obsLista(x=>x.pedidoId===pedido.id && x.loteId===lote.id)));
     let n = relLinhasAtv6(DB.atividadesAcomp.filter(a=>a.loteId===lote.id && !a.alvoTipo && !a.grupoId), "Geral do lote");
     for (const al of alvos) { const t = relLinhasAtv6(DB.atividadesAcomp.filter(a=>a.loteId===lote.id && a.alvoTipo===al.tipo && a.alvoId===al.id), escaparHtmlSimples(al.nome)); n += t; }
     return r + n;
@@ -9960,34 +9975,33 @@ function renderExpedicao(){
   renderExpedicaoPedido();
 }
 
+function expPodeEditar(){ const n = nivelAcessoSetor("expedicao"); return n==="editor" || n==="gestor" || souGestorDoSetor("expedicao"); }
+// itens do lote que podem ser expedidos separadamente: equipamentos e pecas/conjuntos avulsos
+function expItensDoLote(lote){
+  const eqs = (lote.equipamentoIds||[]).map(id=>{ const eq = getEquipamento(id); return { tipo:"equipamento", refId:id, key:"equipamento|"+id, nome: eq?eq.nome:"?", qtd: quantidadeEquipNoLote(lote, id), itemPedido: (lote.itensPedidoPorEquip||{})[id]||"" }; });
+  const pcs = DB.pecasAvulsas.filter(p=>p.loteId===lote.id).map(p=>({ tipo:"peca", refId:p.id, key:"peca|"+p.id, nome:p.nome, qtd: Math.max(1, parseInt(p.quantidade)||1), itemPedido: p.itemPedido||"" }));
+  return [...eqs, ...pcs];
+}
+function expEstadoItem(lote, key){ return (lote.expItens && lote.expItens[key]) || {}; }
 const EXP_ETAPAS = [
-  { chave:"liberadoExpedicao",    rotulo:"Liberado para expedi\u00e7\u00e3o",    exigeChecklist:false },
+  { chave:"liberadoExpedicao",    rotulo:"Liberado para expedição",    exigeChecklist:false },
   { chave:"liberadoCarregamento", rotulo:"Liberado para carregamento", exigeChecklist:true },
   { chave:"expedido",             rotulo:"Expedido",                   exigeChecklist:true },
 ];
-function expPodeEditar(){ const n = nivelAcessoSetor("expedicao"); return n==="editor" || n==="gestor" || souGestorDoSetor("expedicao"); }
-// equipamentos do lote que exigem checklist aprovado e ainda nao tem
-function expEquipsSemChecklist(lote){
-  const out = [];
-  for (const eqId of (lote.equipamentoIds||[])) {
-    if (checklistExigidoParaEquip(eqId) && !checklistAprovado(lote.id, eqId)) {
-      const eq = getEquipamento(eqId); const r = resumoChecklistsEquip(lote.id, eqId);
-      out.push((eq?eq.nome:"Equipamento") + (r.total>1 ? ` (${r.aprovados} de ${r.total} unidades aprovadas)` : ""));
-    }
-  }
-  return out;
-}
-function expMarcar(loteId, chave, marcado){
+function expMarcar(loteId, key, chave, marcado){
   const lote = DB.lotes.find(l=>l.id===loteId); if (!lote) return false;
   if (!expPodeEditar()) { alert("Voce nao tem permissao para alterar a situacao da expedicao."); return false; }
   const et = EXP_ETAPAS.find(x=>x.chave===chave);
-  if (marcado && et.exigeChecklist) {
-    const falta = expEquipsSemChecklist(lote);
-    if (falta.length) { alert(`Nao e possivel marcar "${et.rotulo}": falta Checklist de Qualidade aprovado para:\n- ${falta.join("\n- ")}\n\nVa no setor Qualidade, aprove o checklist e tente de novo.`); return false; }
+  const it = expItensDoLote(lote).find(x=>x.key===key); if (!it) return false;
+  if (marcado && et.exigeChecklist && it.tipo==="equipamento" && checklistExigidoParaEquip(it.refId) && !checklistAprovado(lote.id, it.refId)) {
+    const r = resumoChecklistsEquip(lote.id, it.refId);
+    alert(`Nao e possivel marcar "${et.rotulo}" para ${it.nome}: falta Checklist de Qualidade aprovado` + (r.total>1 ? ` (${r.aprovados} de ${r.total} unidades aprovadas)` : "") + ".\n\nVa no setor Qualidade, aprove o checklist e tente de novo.");
+    return false;
   }
-  lote.expedicao = lote.expedicao || {};
-  lote.expedicao[chave] = marcado ? { em: new Date().toISOString(), por: emailUsuarioAtual||"" } : null;
-  if (typeof logAcompanhamento === "function") { try { logAcompanhamento("Expedicao", "expedicao", `Lote ${lote.noLote}: "${et.rotulo}" ${marcado ? "marcado" : "desmarcado"}`, lote.pedidoId); } catch(e) {} }
+  lote.expItens = lote.expItens || {};
+  lote.expItens[key] = Object.assign({}, lote.expItens[key] || {});
+  lote.expItens[key][chave] = marcado ? { em: new Date().toISOString(), por: emailUsuarioAtual||"" } : null;
+  try { logAcompanhamento("Expedicao", "expedicao", `Lote ${lote.noLote} - ${it.nome}: "${et.rotulo}" ${marcado ? "marcado" : "desmarcado"}`, lote.pedidoId); } catch(e) {}
   saveDB();
   return true;
 }
@@ -10002,23 +10016,23 @@ function renderExpedicaoPedido(){
   resumoPedidoEl.innerHTML = encerrado ? '<span style="color:var(--ok);">Pedido com todos os lotes concluidos e encerrado - veja em Pedidos &gt; Pedidos Finalizados.</span>' : '<span class="muted">Pedido em andamento.</span>';
   const pode = expPodeEditar();
   const e = escaparHtmlPerfil;
-  const lotes = DB.lotes.filter(l=>l.pedidoId===pedidoId);
+  const lotes = DB.lotes.filter(l=>l.pedidoId===pedidoId).sort((a,b)=>(a.ordem||1e9)-(b.ordem||1e9) || a.id-b.id);
   resumoLotesEl.innerHTML = lotes.map(lote=>{
-    const ex = lote.expedicao || {};
     const loteEncerrado = loteEstaEncerrado(lote);
-    return `<div class="card" style="margin-bottom:8px;">
-      <strong>Lote ${e(lote.noLote)}</strong> ${loteEncerrado?'<span class="pill" style="background:var(--ok);">Encerrado</span>':''}
-      <div style="display:flex; gap:22px; flex-wrap:wrap; margin-top:8px;">
-      ${EXP_ETAPAS.map(et=>{
-        const x = ex[et.chave];
-        return `<label style="display:flex; align-items:flex-start; gap:7px; font-size:13.5px; ${pode?"cursor:pointer;":"opacity:.8;"}">
-          <input type="checkbox" data-exp-lote="${lote.id}" data-exp-chave="${et.chave}" ${x?"checked":""} ${pode?"":"disabled"} style="margin-top:3px; width:17px; height:17px;">
-          <span><strong>${et.rotulo}</strong>${x ? `<br><span class="muted" style="font-size:11px;">${e(nomeExibicao(x.por))} &middot; ${isoParaBR(String(x.em||"").slice(0,10))}</span>` : ""}</span></label>`;
-      }).join("")}
-      </div></div>`;
+    const itens = expItensDoLote(lote);
+    const linhas = itens.map(it=>{
+      const st = expEstadoItem(lote, it.key);
+      const cel = et=>{ const x = st[et.chave]; return `<td style="text-align:center; vertical-align:top;"><label style="display:inline-flex; flex-direction:column; align-items:center; gap:2px; ${pode?"cursor:pointer;":"opacity:.8;"}"><input type="checkbox" data-exp-lote="${lote.id}" data-exp-key="${e(it.key)}" data-exp-chave="${et.chave}" ${x?"checked":""} ${pode?"":"disabled"} style="width:18px; height:18px;">${x ? `<span class="muted" style="font-size:10.5px;">${e(nomeExibicao(x.por))}<br>${isoParaBR(String(x.em||"").slice(0,10))}</span>` : ""}</label></td>`; };
+      return `<tr><td>${it.tipo==="equipamento" ? "Equipamento" : "Pe&ccedil;a/conjunto"}</td><td><strong>${e(it.nome)}</strong>${it.itemPedido ? `<div class="muted" style="font-size:11px;">Item do pedido: ${e(it.itemPedido)}</div>` : ""}</td><td style="text-align:center;">${it.qtd}</td>${EXP_ETAPAS.map(cel).join("")}</tr>`;
+    }).join("") || '<tr><td colspan="6" class="muted">Este lote nao tem equipamentos nem pecas/conjuntos cadastrados.</td></tr>';
+    return `<div class="card" style="margin-bottom:10px;">
+      <strong style="font-size:15px;">Lote ${e(lote.noLote)}</strong> ${loteEncerrado?'<span class="pill" style="background:var(--ok);">Encerrado</span>':''}
+      <div class="muted" style="font-size:12px; margin-top:2px;">${e(nomesEquipamentosLote(lote))}</div>
+      <div style="overflow-x:auto;"><table style="margin-top:8px;"><tr><th>Tipo</th><th>Equipamento / Pe&ccedil;a / Conjunto</th><th>Qtd.</th>${EXP_ETAPAS.map(et=>`<th style="text-align:center;">${et.rotulo}</th>`).join("")}</tr>${linhas}</table></div>
+    </div>`;
   }).join("") || '<p class="muted">Este Pedido nao tem Lotes.</p>';
   resumoLotesEl.querySelectorAll("[data-exp-lote]").forEach(cb=>cb.addEventListener("change", ()=>{
-    const ok = expMarcar(parseInt(cb.dataset.expLote), cb.dataset.expChave, cb.checked);
+    const ok = expMarcar(parseInt(cb.dataset.expLote), cb.dataset.expKey, cb.dataset.expChave, cb.checked);
     if (!ok) cb.checked = !cb.checked;
     renderExpedicaoPedido();
   }));
