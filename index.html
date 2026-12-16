@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 245 - 16/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 246 - 16/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 245 - 16/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 246 - 16/12/2026</p>
   </div>
 </div>
 
@@ -9821,6 +9821,15 @@ function relLinhasAtv6(lista, rotulo){
 }
 function relFaixa(txt, cor){ return `<tr><td colspan="6" style="padding:7px 10px; background:${cor||"#E3ECDC"}; border:1px solid #C9D6BF; font-size:13.5px; font-weight:bold; color:#14462E;">${txt}</td></tr>`; }
 function relLinhaObs(txt){ return txt ? `<tr><td colspan="6" style="padding:5px 10px; background:#FFF8E1; border:1px solid #EADFB5; font-size:12.5px;"><b>Obs.:</b> ${txt}</td></tr>` : ""; }
+function relLinhaExpedicao(lote){
+  const ex = lote.expedicao || {};
+  const itens = EXP_ETAPAS.map(et=>{
+    const x = ex[et.chave];
+    const data = x && x.em ? " (" + isoParaBR(String(x.em).slice(0,10)) + ")" : "";
+    return x ? `<span style="color:#1F6C47; font-weight:bold;">&#9745; ${et.rotulo}${data}</span>` : `<span style="color:#8A8F87;">&#9744; ${et.rotulo}</span>`;
+  });
+  return `<tr><td colspan="6" style="padding:5px 10px; border:1px solid #DDE5D6; background:#FAFCF8; font-size:12.5px;"><b>Expedi&ccedil;&atilde;o:</b> ${itens.join(" &nbsp;&nbsp;|&nbsp;&nbsp; ")}</td></tr>`;
+}
 function gerarSecaoPedido(pedido){
   const dataEntrada = parseDate(pedido.dataEntrada);
   const prazoEntregaData = dataEntrada && pedido.prazoPedido ? addPrazo(dataEntrada, pedido.prazoPedido) : null;
@@ -9836,7 +9845,7 @@ function gerarSecaoPedido(pedido){
   const corpoLote = lote=>{
     const alvos = [...(lote.equipamentoIds||[]).map(id=>{const e=getEquipamento(id);return {tipo:"equip",id,nome:e?e.nome:"?"};}), ...DB.pecasAvulsas.filter(x=>x.loteId===lote.id).map(x=>({tipo:"peca",id:x.id,nome:x.nome}))];
     const eqs = alvos.filter(a=>a.tipo==="equip").map(a=>escaparHtmlSimples(a.nome)), pcs = alvos.filter(a=>a.tipo==="peca").map(a=>escaparHtmlSimples(a.nome));
-    let r = faixaLote(lote) + ((eqs.length||pcs.length) ? `<tr><td colspan="6" style="padding:5px 10px; border:1px solid #DDE5D6; background:#FAFCF8; font-size:12.5px;">${[eqs.length?`<b>Equipamentos:</b> ${eqs.join("; ")}`:"", pcs.length?`<b>Conjuntos/pe&ccedil;as:</b> ${pcs.join("; ")}`:""].filter(Boolean).join(" &nbsp;|&nbsp; ")}</td></tr>` : "") + relLinhaObs(juntaObs(lote.obsAcomp, obsLista(x=>x.pedidoId===pedido.id && x.loteId===lote.id)));
+    let r = faixaLote(lote) + relLinhaExpedicao(lote) + ((eqs.length||pcs.length) ? `<tr><td colspan="6" style="padding:5px 10px; border:1px solid #DDE5D6; background:#FAFCF8; font-size:12.5px;">${[eqs.length?`<b>Equipamentos:</b> ${eqs.join("; ")}`:"", pcs.length?`<b>Conjuntos/pe&ccedil;as:</b> ${pcs.join("; ")}`:""].filter(Boolean).join(" &nbsp;|&nbsp; ")}</td></tr>` : "") + relLinhaObs(juntaObs(lote.obsAcomp, obsLista(x=>x.pedidoId===pedido.id && x.loteId===lote.id)));
     let n = relLinhasAtv6(DB.atividadesAcomp.filter(a=>a.loteId===lote.id && !a.alvoTipo && !a.grupoId), "Geral do lote");
     for (const al of alvos) { const t = relLinhasAtv6(DB.atividadesAcomp.filter(a=>a.loteId===lote.id && a.alvoTipo===al.tipo && a.alvoId===al.id), escaparHtmlSimples(al.nome)); n += t; }
     return r + n;
