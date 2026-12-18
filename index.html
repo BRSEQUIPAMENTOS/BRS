@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 247 - 16/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 251 - 18/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 247 - 16/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 251 - 18/12/2026</p>
   </div>
 </div>
 
@@ -2292,6 +2292,7 @@ function saveDB(){
   const txtDB = JSON.stringify(DB);
   try { localStorage.setItem(STORAGE_KEY, txtDB); } catch(e) { console.error(e); typeof mostrarAviso==="function" && mostrarAviso("Memoria do navegador cheia (muitas fotos). Os dados foram para a nuvem, mas nao ficaram salvos neste aparelho."); }
   atualizarTamanhoDados(txtDB);
+  marcarNaoEnviado(true);
   agendarSyncNuvem();
 }
 
@@ -2455,6 +2456,34 @@ function chavesListaComId(db){
 }
 function tomarBaseNuvem(db){
   try { const b = {}; for (const k of chavesListaComId(db)) { const m = new Map(); for (const x of db[k]) m.set(x.id, JSON.stringify(x)); b[k] = m; } baseNuvem = b; } catch(e) { baseNuvem = null; }
+  agendarGuardarBase();
+}
+// A "base" (foto da ultima sincronizacao) tambem fica guardada, compactada, neste aparelho: assim, se a pessoa
+// trabalhou sem conexao e fechou o app, na proxima entrada as alteracoes feitas aqui sao MESCLADAS com a nuvem (e nao descartadas).
+const CHAVE_BASE_GZ = "ppcp_base_nuvem_gz", CHAVE_NAO_ENVIADO = "ppcp_nao_enviado";
+async function gzB64(txt){
+  const cs = new CompressionStream("gzip"), w = cs.writable.getWriter(); w.write(new TextEncoder().encode(txt)); w.close();
+  const u = new Uint8Array(await new Response(cs.readable).arrayBuffer()); let bin = "";
+  for (let i=0; i<u.length; i+=0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i+0x8000));
+  return btoa(bin);
+}
+async function gunzipB64(b64){
+  const u = Uint8Array.from(atob(b64), c=>c.charCodeAt(0)), ds = new DecompressionStream("gzip"), w = ds.writable.getWriter(); w.write(u); w.close();
+  return await new Response(ds.readable).text();
+}
+let guardarBaseTimer = null;
+function agendarGuardarBase(){
+  clearTimeout(guardarBaseTimer);
+  guardarBaseTimer = setTimeout(async ()=>{
+    try { if (!baseNuvem) return; const o = {}; for (const k of Object.keys(baseNuvem)) o[k] = [...baseNuvem[k]]; localStorage.setItem(CHAVE_BASE_GZ, await gzB64(JSON.stringify(o))); } catch(e) { console.warn("base nao guardada", e); }
+  }, 3000);
+}
+async function lerBaseSalva(){
+  try { const b64 = localStorage.getItem(CHAVE_BASE_GZ); if (!b64) return null; const o = JSON.parse(await gunzipB64(b64)); const b = {}; for (const k of Object.keys(o)) b[k] = new Map(o[k]); return b; } catch(e) { return null; }
+}
+function marcarNaoEnviado(sim){ try { if (sim) localStorage.setItem(CHAVE_NAO_ENVIADO, String(Date.now())); else localStorage.removeItem(CHAVE_NAO_ENVIADO); } catch(e) {} }
+function baixarBackupLocal(db, rotulo){
+  try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], {type:"application/json"})); a.download = `ppcp_${rotulo}_${new Date().toISOString().slice(0,16).replace(/[:T]/g,"-")}.json`; document.body.appendChild(a); a.click(); a.remove(); } catch(e) { console.error(e); }
 }
 function mesclar3Vias(out, nuvem, local, base){
   for (const k of new Set([...chavesListaComId(nuvem), ...chavesListaComId(local)])) {
@@ -2634,6 +2663,7 @@ function agendarSyncNuvem(){
     try {
       await salvarDadosNuvem(DB);
       dadosNaoEnviados = false;
+      if (meuSeq === syncSeq) marcarNaoEnviado(false);
       atualizarStatusSync("sincronizado");
     } catch(e) {
       console.error(e);
@@ -2650,7 +2680,14 @@ function registrarErroSync(e){
   try { m = (e && (e.message || e.error_description || e.details || e.hint)) || String(e); if (e && e.code) m = e.code + ": " + m; } catch(x){ m = "erro desconhecido"; }
   ultimoErroSync = String(m).slice(0, 160);
 }
+function tentarEnviarAgora(){ dadosNaoEnviados = true; atualizarStatusSync("salvando"); verificandoNuvem = false; syncPendente = false; verificarNuvem(); }
 function atualizarStatusSync(estado){
+  let bn = document.getElementById("bannerSync");
+  if (!bn) { bn = document.createElement("div"); bn.id = "bannerSync"; bn.style.cssText = "position:fixed; top:0; left:50%; transform:translateX(-50%); z-index:2500; background:#B3261E; color:#fff; padding:7px 14px; border-radius:0 0 8px 8px; font-size:12.5px; box-shadow:0 3px 10px rgba(0,0,0,.3); display:none; max-width:92vw; text-align:center;"; document.body.appendChild(bn); }
+  if (estado === "erro" || estado === "local") {
+    bn.innerHTML = '&#9888; <b>Alterações NÃO enviadas à nuvem</b> &ndash; estão salvas só neste aparelho. Não limpe o navegador. Ao entrar de novo, elas serão somadas aos dados da equipe. ' + (estado==="erro" ? '<button type="button" onclick="tentarEnviarAgora()" style="margin-left:8px; padding:2px 9px; border-radius:5px; border:0; cursor:pointer;">Tentar enviar agora</button>' : '');
+    bn.style.display = "block";
+  } else bn.style.display = "none";
   const el = document.getElementById("syncStatus");
   if (!el) return;
   const mapa = {
@@ -2671,7 +2708,7 @@ async function verificarNuvem(){
   verificandoNuvem = true;
   try {
     if (dadosNaoEnviados) {   // houve falha ao gravar: reenvia somando com a nuvem (nunca troca os dados daqui pelos de la)
-      await salvarDadosNuvem(DB); dadosNaoEnviados = false; atualizarStatusSync("sincronizado"); try { rerenderizarTelaAtual(); } catch(e) {}
+      await salvarDadosNuvem(DB); dadosNaoEnviados = false; marcarNaoEnviado(false); atualizarStatusSync("sincronizado"); try { rerenderizarTelaAtual(); } catch(e) {}
       return;
     }
     const { data: leve, error: e0 } = await supabaseClient.from("ppcp_dados").select("atualizado_em").eq("id",1).single();
@@ -7904,7 +7941,34 @@ function nivelAcessoSetor(setorId, email){
   if (chavePerfil(quem) === chavePerfil(USUARIO_MASTER)) return "editor";
   const a = acessoDoUsuario(quem);
   const n = a && a.setores ? a.setores[setorId] : null;
-  return (n === "editor" || n === "visualizador" || n === "gestor") ? n : null;
+  if (n === "editor" || n === "visualizador" || n === "gestor") return n;
+  // quem e gestor de algum setor ganha a pasta Gestao (somente leitura) com os indicadores do(s) seu(s) setor(es)
+  if (setorId === "gestao" && a && a.setores && Object.values(a.setores).some(x=>x==="gestor")) return "visualizador";
+  return null;
+}
+// paginas da Gestao liberadas por "ser gestor de um setor" (quando a pessoa nao tem acesso proprio a pasta Gestao)
+function gestaoPaginasImplicitas(){
+  if (!emailUsuarioAtual || chavePerfil(emailUsuarioAtual) === chavePerfil(USUARIO_MASTER)) return null;   // null = todas
+  const a = acessoDoUsuario(emailUsuarioAtual);
+  if (a && a.setores && ["editor","visualizador","gestor"].includes(a.setores.gestao)) return null;
+  const ger = Object.keys((a && a.setores) || {}).filter(k=>a.setores[k]==="gestor");
+  const pg = new Set();
+  if (ger.includes("qualidade")) pg.add("qualidade");
+  if (ger.some(k=>k!=="qualidade")) ["indicadores","acompanhamento","fluxograma"].forEach(x=>pg.add(x));
+  return pg;
+}
+function paginaInicialGestao(){
+  const pg = gestaoPaginasImplicitas();
+  if (!pg) return "indicadores";
+  return pg.has("indicadores") ? "indicadores" : ([...pg][0] || "indicadores");
+}
+function aplicarNavGestao(){
+  const pg = gestaoPaginasImplicitas();
+  document.querySelectorAll("#gestaoRoot .gestao-navbtn").forEach(b=>{
+    const nome = b.dataset.gestaopage;
+    if (nome === "atividades") return;   // tem regra propria (gestor de algum setor)
+    b.classList.toggle("hidden", !!pg && !pg.has(nome));
+  });
 }
 // gestor da pasta: o gestor master (global) ou quem recebeu o nivel "Gestor" naquele setor
 function souGestorDoSetor(setorId){
@@ -7943,7 +8007,7 @@ function abrirPaginaPadrao(rootId){
   else if (rootId === "qualidadeRoot") showQualPage("gerados");
   else if (rootId === "engenhariaRoot") showEngPage("kanban");
   else if (rootId === "expedicaoRoot") showExpPage("resumo");
-  else if (rootId === "gestaoRoot") showGestaoPage("indicadores");
+  else if (rootId === "gestaoRoot") showGestaoPage(paginaInicialGestao());
   else if (rootId === "adminRoot") showAdminPage("cadastros");
 }
 
@@ -8409,7 +8473,7 @@ function garantirPaginaAtiva(rootId){
   else if (rootId === "qualidadeRoot") showQualPage("gerados");
   else if (rootId === "engenhariaRoot") showEngPage("kanban");
   else if (rootId === "expedicaoRoot") showExpPage("resumo");
-  else if (rootId === "gestaoRoot") showGestaoPage("indicadores");
+  else if (rootId === "gestaoRoot") showGestaoPage(paginaInicialGestao());
   else if (rootId === "adminRoot") showAdminPage("cadastros");
 }
 
@@ -8702,13 +8766,26 @@ async function carregarDadosEIniciar(email){
     ultimoTimestampNuvem = linha.atualizado_em;
     const nuvemVazia = !linha.dados || !Object.keys(linha.dados).length;
     const dbLocalAntes = nuvemVazia ? null : loadDB();
-    DB = nuvemVazia ? loadDB() : normalizarDB(linha.dados);
-    if (!nuvemVazia) tomarBaseNuvem(DB);
+    const havia_nao_enviado = !!localStorage.getItem(CHAVE_NAO_ENVIADO);
+    let mesclouLocal = false;
+    if (nuvemVazia) DB = loadDB();
+    else {
+      const nuvemNorm = normalizarDB(linha.dados);
+      const baseSalva = havia_nao_enviado ? await lerBaseSalva() : null;
+      tomarBaseNuvem(nuvemNorm);                       // a base passa a ser a foto da nuvem de agora
+      if (havia_nao_enviado && dbLocalAntes && dbLocalAntes.pedidos) {
+        // este aparelho tinha alteracoes que nunca chegaram na nuvem: guarda copia de seguranca e MESCLA (nao descarta)
+        baixarBackupLocal(dbLocalAntes, "copia_deste_aparelho");
+        DB = normalizarDB(mesclarDados(nuvemNorm, dbLocalAntes, baseSalva));
+        mesclouLocal = true;
+      } else DB = nuvemNorm;
+    }
     const perdidosNoLogin = dbLocalAntes ? acharRegistrosPerdidos(dbLocalAntes, DB) : {};
     localStorage.setItem(STORAGE_KEY, JSON.stringify(DB));
     atualizarStatusSync("sincronizado");
     iniciarPollingNuvem();
     iniciarApp();
+    if (mesclouLocal) setTimeout(()=>{ saveDB(); mostrarToastEng("Alterações deste aparelho recuperadas", "Havia alterações que não tinham chegado na nuvem. Elas foram somadas aos dados da equipe e estão sendo enviadas agora (uma cópia de segurança foi baixada).", null, "&#9989;", "Sistema", 20000); }, 1200);
     setTimeout(()=>oferecerRestauracao(perdidosNoLogin), 2000);
     setTimeout(()=>{ verificarAvisosCadastros(); verificarAvisosChecklists(); verificarAvisosTerceiros(); verificarAvisosNesting(); almAutoImportar(); }, 2500);
     if (nuvemVazia) saveDB();
@@ -9027,6 +9104,11 @@ function toggleListaLotesIndicador(chave){
 
 
 function renderGestao(){
+  try {
+    aplicarNavGestao();
+    const pgImp = gestaoPaginasImplicitas(), atv = document.querySelector("#gestaoRoot .page.active");
+    if (pgImp && (!atv || (!pgImp.has(atv.id.replace("gestaopage-","")) && atv.id !== "gestaopage-atividades"))) showGestaoPage(paginaInicialGestao());
+  } catch(e) { console.error(e); }
   try { renderGestaoQualidade(); } catch(e) { console.error(e); }
   try { document.getElementById("gestaoNavAtividades").classList.toggle("hidden", !souGestorDeAlgumSetor()); renderAtividades(); } catch(e) { console.error(e); }
   const ind = calcularIndicadoresPPCP();
@@ -9833,7 +9915,7 @@ function relLinhaExpedicao(lote){
   const itens = expItensDoLote(lote);
   if (!itens.length) return "";
   const td = `padding:4px 10px; border:1px solid #DDE5D6; font-size:12.5px;`;
-  let h = `<tr><td colspan="6" style="padding:4px 10px; border:1px solid #DDE5D6; background:#EEF4E8; font-size:12px; font-weight:bold; color:#14462E;">Expedi&ccedil;&atilde;o &ndash; Lote ${escaparHtmlSimples(lote.noLote)}</td></tr>`;
+  let h = `<tr><td colspan="6" style="padding:4px 10px; border:1px solid #DDE5D6; background:#EEF4E8; font-size:12px; font-weight:bold; color:#14462E;">Expedi&ccedil;&atilde;o &ndash; Lote ${escaparHtmlSimples(lote.noLote)} &nbsp;|&nbsp; <span style="font-weight:normal; color:#222;">${expTextoPronto(lote).html}</span></td></tr>`;
   for (const it of itens) {
     const st = expEstadoItem(lote, it.key);
     const marcas = EXP_ETAPAS.map(et=>{
@@ -9975,6 +10057,26 @@ function renderExpedicao(){
   renderExpedicaoPedido();
 }
 
+// data em que o lote deve ficar pronto: a maior data entre os itens (real, quando concluido; senao a prevista)
+function previsaoProntoLote(lote){
+  const alertaDias = DB.settings.alertaDias;
+  const rows = [...getItensLoteByLote(lote.id).values()];
+  if (!rows.length) return { data:null, concluido:false, pendentes:0 };
+  let max = null, pend = 0;
+  for (const row of rows) {
+    let d = parseDate(row.dataReal);
+    if (!d) { pend++; try { d = calcularStatusItem(lote, row, alertaDias).dataPrevista; } catch(e) { d = null; } }
+    if (d && (!max || d > max)) max = d;
+  }
+  return { data: max, concluido: pend===0, pendentes: pend };
+}
+function expTextoPronto(lote){
+  const pr = previsaoProntoLote(lote);
+  const { dataLimite } = calcularDataLimiteLote(lote);
+  const atras = pr.data && dataLimite && pr.data > dataLimite;
+  return { pr, dataLimite, atras,
+    html: pr.data ? `${pr.concluido ? "Pronto em" : "Previs&atilde;o de pronto"}: <b${atras ? ' style="color:var(--danger);"' : ""}>${fmtBR(pr.data)}</b>` : "Previs&atilde;o de pronto: <b>&ndash;</b>" };
+}
 function expPodeEditar(){ const n = nivelAcessoSetor("expedicao"); return n==="editor" || n==="gestor" || souGestorDoSetor("expedicao"); }
 // itens do lote que podem ser expedidos separadamente: equipamentos e pecas/conjuntos avulsos
 function expItensDoLote(lote){
@@ -10028,6 +10130,7 @@ function renderExpedicaoPedido(){
     return `<div class="card" style="margin-bottom:10px;">
       <strong style="font-size:15px;">Lote ${e(lote.noLote)}</strong> ${loteEncerrado?'<span class="pill" style="background:var(--ok);">Encerrado</span>':''}
       <div class="muted" style="font-size:12px; margin-top:2px;">${e(nomesEquipamentosLote(lote))}</div>
+      ${(()=>{ const t = expTextoPronto(lote); return `<div style="margin-top:6px; font-size:13px; display:flex; gap:18px; flex-wrap:wrap;"><span>${t.html}${(t.pr.concluido || !t.pr.pendentes) ? "" : ` <span class="muted" style="font-size:11px;">(${t.pr.pendentes} ${t.pr.pendentes===1?"item pendente":"itens pendentes"})</span>`}</span><span>Limite de entrega: <b>${t.dataLimite ? fmtBR(t.dataLimite) : "&ndash;"}</b></span>${t.atras ? '<span style="color:var(--danger); font-weight:bold;">&#9888; previs&atilde;o depois do limite</span>' : ""}</div>`; })()}
       <div style="overflow-x:auto;"><table style="margin-top:8px;"><tr><th>Tipo</th><th>Equipamento / Pe&ccedil;a / Conjunto</th><th>Qtd.</th>${EXP_ETAPAS.map(et=>`<th style="text-align:center;">${et.rotulo}</th>`).join("")}</tr>${linhas}</table></div>
     </div>`;
   }).join("") || '<p class="muted">Este Pedido nao tem Lotes.</p>';
@@ -10085,7 +10188,9 @@ function showQualPage(name){
   if (name === "gerar") atualizarQualUnidades();   // sempre mostra o estado de agora (nada de lista velha)
   document.querySelectorAll("#qualidadeRoot .page").forEach(p=>p.classList.remove("active"));
   document.getElementById("qualpage-"+name).classList.add("active");
-  document.querySelectorAll(".qual-navbtn").forEach(b=>b.classList.toggle("active", b.dataset.qualpage===name));
+  let destaque = name;
+  if (name === "rncnova") destaque = rncEditandoId ? (rncTipoForm==="rom" ? "roms" : "rncs") : (rncTipoForm==="rom" ? "romnova" : "rncnova");
+  document.querySelectorAll(".qual-navbtn").forEach(b=>b.classList.toggle("active", b.dataset.qualpage===destaque));
 }
 document.querySelectorAll(".qual-navbtn").forEach(b=>b.addEventListener("click", ()=>{ if (b.dataset.qualpage==="rncnova") abrirFormRnc(null); else if (b.dataset.qualpage==="romnova") abrirFormRnc(null,"rom"); else showQualPage(b.dataset.qualpage); }));
 
