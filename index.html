@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 254 - 18/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 256 - 18/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 254 - 18/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 256 - 18/12/2026</p>
   </div>
 </div>
 
@@ -6548,6 +6548,36 @@ function quemPreencheItem(nome){
   return { k:"ppcp", rot:"PPCP", auto:false, aguarda:"" };
 }
 const ITENS_CABECALHO = '<tr><th>Item</th><th>Solicitar ate<div class="th-sub">(data limite)</div></th><th>Solicitado em<div class="th-sub">(PPCP)</div></th><th>Inicio<div class="th-sub">(automatico ou manual)</div></th><th>Entrega prevista<div class="th-sub">(inicio ou solicitacao + prazo)</div></th><th>Entrega real</th><th>Situacao</th></tr>';
+// seta abaixo do item: mostra o(s) pre-requisito(s) e em que pe estao
+const prereqDetAbertos = new Set();
+function prereqItemHtml(lote, row, tipo){
+  let lista = [];
+  try {
+    if (tipo==="avulso") {
+      lista = getPrerequisitosAvulso(row.id).map(id=>{ const ia = avulsoPorId(id); return ia ? { nome: ia.itemNome, row: ia, st: (()=>{ try { return calcularStatusItemAvulso(lote, ia, DB.settings.alertaDias); } catch(e) { return null; } })() } : null; }).filter(Boolean);
+    } else {
+      lista = getPrerequisitos(row.itemId).map(iid=>{
+        const meta = getItem(iid); if (!meta) return null;
+        const pr = DB.itensLote.find(x=>x.loteId===lote.id && x.itemId===iid);
+        let st = null; if (pr) { try { st = calcularStatusItem(lote, pr, DB.settings.alertaDias); } catch(e) {} }
+        return { nome: meta.nome, row: pr, st };
+      }).filter(Boolean);
+    }
+  } catch(e) { lista = []; }
+  const key = tipo+"|"+row.id;
+  const itens = lista.map(x=>{
+    let sit;
+    if (!x.row) sit = '<span class="muted">nao esta neste lote</span>';
+    else if (x.row.dataReal) sit = `<span style="color:var(--ok); font-weight:600;">&#10003; concluido em ${fmtBR(parseDate(x.row.dataReal))}</span>`;
+    else if (!x.row.dataSolicitacao) sit = '<span style="color:var(--danger);">nao solicitado</span>';
+    else sit = `<span style="color:#B7791F;">em andamento${x.st && x.st.dataPrevista ? " &ndash; previsto "+fmtBR(x.st.dataPrevista) : ""}</span>`;
+    return `<li style="margin:1px 0;">${escaparHtmlPerfil(x.nome)} &ndash; ${sit}</li>`;
+  }).join("");
+  return `<details class="prereq-det" data-prereq-key="${key}" ${prereqDetAbertos.has(key)?"open":""} style="margin-top:3px; font-size:11px;">
+    <summary style="cursor:pointer; color:var(--primary-dark); font-weight:600; user-select:none;" title="Ver o(s) pre-requisito(s) deste item">Pr&eacute;-requisito(s) (${lista.length})</summary>
+    ${lista.length ? `<ul style="margin:3px 0 2px; padding-left:16px;">${itens}</ul>` : '<div class="muted" style="margin:3px 0 2px 14px;">Nenhum pr&eacute;-requisito.</div>'}
+  </details>`;
+}
 function linhaItemLote(lote, row, r, tipo, nome, subTxt){
   const q = quemPreencheItem(nome);
   const solicitado = !!row.dataSolicitacao;
@@ -6587,7 +6617,7 @@ function linhaItemLote(lote, row, r, tipo, nome, subTxt){
   else real = `<input type="text" class="${cls}" ${attrId} data-field="dataReal" data-iso-inicial="${row.dataReal||""}" title="Quando o item chegou ou foi concluido">`;
   const drag = tipo==="avulso" ? "avulso" : "item";
   return `<tr data-drag-id="${row.id}" data-drag-tipo="${drag}">
-    <td><div class="name"><span class="drag-h" data-edicao title="Segure e arraste para mudar a ordem">&#9776;</span>${escaparHtmlPerfil(nome)}</div><div class="sub">${subTxt}</div><span class="resp-tag ${q.k}" title="${q.auto?"Datas preenchidas automaticamente por esse setor (editor/gestor do PPCP tambem pode preencher)":"O PPCP preenche as datas deste item"}">${q.rot}${q.auto?" (automatico)":""}</span></td>
+    <td><div class="name"><span class="drag-h" data-edicao title="Segure e arraste para mudar a ordem">&#9776;</span>${escaparHtmlPerfil(nome)}</div><div class="sub">${subTxt}</div>${prereqItemHtml(lote, row, tipo)}<span class="resp-tag ${q.k}" title="${q.auto?"Datas preenchidas automaticamente por esse setor (editor/gestor do PPCP tambem pode preencher)":"O PPCP preenche as datas deste item"}">${q.rot}${q.auto?" (automatico)":""}</span></td>
     <td>${lim}</td><td>${sol}</td><td class="${iniAuto?"auto":""}">${ini}</td><td>${prev}</td><td class="${realAuto?"auto":""}">${real}</td><td>${pill(r.status)}${tagsAtrasoItemHtml(r)}</td></tr>`;
 }
 function tagsAtrasoItemHtml(r){
@@ -7010,6 +7040,7 @@ function renderItensUmLote(lote, resumoEl, lista, unico){
     abrirEdicaoLote(parseInt(loteId), tipo, parseInt(id));
   }));
   lista.querySelectorAll("details.itens-det").forEach(d=>d.addEventListener("toggle", ()=>{ if (d.open) itensDetAbertos.add(d.dataset.key); else itensDetAbertos.delete(d.dataset.key); }));
+  lista.querySelectorAll("details.prereq-det").forEach(d=>d.addEventListener("toggle", ()=>{ if (d.open) prereqDetAbertos.add(d.dataset.prereqKey); else prereqDetAbertos.delete(d.dataset.prereqKey); }));
 
   lista.querySelectorAll("input.date-mask-avulso").forEach(inp=>{
     ensureDateMask(inp);
@@ -7704,6 +7735,10 @@ document.getElementById("importFile").addEventListener("change", (e)=>{
    INICIALIZACAO
    ===================================================================== */
 document.addEventListener("click", (e)=>{
+  if (typeof engMenuProxAberto !== "undefined" && engMenuProxAberto !== null && !e.target.closest(".acoes-cell")) {
+    engMenuProxAberto = null;
+    try { renderEngProximas(); } catch(err) {}
+  }
   if (engMenuCardAberto !== null && !e.target.closest(".acoes-cell")) {
     engMenuCardAberto = null;
     if (document.getElementById("engenhariaRoot") && !document.getElementById("engenhariaRoot").classList.contains("hidden")) {
@@ -13639,7 +13674,7 @@ function engSincronizarPpcp(){
       const a = alvos.get(chaveDe(t)); if (!a) continue;
       const row = a.row;
       const inicios = (t.periodosAtivos||[]).map(x=>x && x.inicio).filter(Boolean).sort();
-      const iniISO = inicios.length ? dataLocalISO(inicios[0]) : null;
+      const iniISO = t.dataInicioManual || (inicios.length ? dataLocalISO(inicios[0]) : null);
       const fimISO = t.concluida ? dataLocalISO(t.finalizadaEm || t.concluidaEm || agora) : null;
       const auto = row.autoEng || (row.autoEng = {});
       if (iniISO) { if (row.dataInicio !== iniISO) { row.dataInicio = iniISO; mudou = true; } if (!auto.ini) { auto.ini = true; mudou = true; } }
@@ -13673,6 +13708,86 @@ function engCriarTarefasDoPpcp(lote, rows){
 }
 
 
+// ---- Proximas atividades: datas de inicio/termino e finalizacao direta pelo gestor (so atividades de Desenvolvimento do PPCP)
+let engMenuProxAberto = null;
+function engInfoDesenvPpcp(t){
+  if (!t || !t.origem || t.origem.tipo!=="ppcp") return null;
+  try {
+    if (t.origem.itemAvulsoId) {
+      const ia = DB.itensAvulsos.find(x=>x.id===t.origem.itemAvulsoId); const lote = ia && DB.lotes.find(l=>l.id===t.origem.loteId);
+      if (!ia || !lote) return null;
+      const st = calcularStatusItemAvulso(lote, ia, 0, hojeUTC());
+      const d = st.dataPrevista || (st.dataLimiteSolicitacao ? addPrazo(st.dataLimiteSolicitacao, ia.prazoDias||0) : null);
+      return { dias: ia.prazoDias!=null ? ia.prazoDias : null, prevista: d ? fmtISO(d) : null };
+    }
+    const row = DB.itensLote.find(x=>x.id===t.origem.itemLoteId); if (!row) return null;
+    const meta = getItem(row.itemId);
+    return { dias: row.prazoOverride!=null ? row.prazoOverride : (meta ? meta.prazoDias : null), prevista: engPrazoDoItemPpcp(row) };
+  } catch(e) { return null; }
+}
+function engInicioSugerido(t){
+  if (t.dataInicioManual) return t.dataInicioManual;
+  const ini = (t.periodosAtivos||[]).map(x=>x && x.inicio).filter(Boolean).sort();
+  return ini.length ? dataLocalISO(ini[0]) : "";
+}
+function engProxDatasHtml(t, somenteLeitura, gestor){
+  const info = engInfoDesenvPpcp(t); if (!info) return "";
+  const ini = engInicioSugerido(t), fim = t.dataTerminoManual || "";
+  const lbl = "font-size:9.5px; font-weight:700; color:var(--primary-dark);";
+  return `<div style="margin-top:6px; padding:6px 8px; background:var(--bg-soft); border-radius:6px;">
+    <div style="font-size:10.5px;">Desenvolvimento Engenharia: prazo <b>${info.dias!=null ? info.dias+" dia(s)" : "&ndash;"}</b> &middot; Entrega prevista <b>${info.prevista ? isoParaBR(info.prevista) : "&ndash;"}</b></div>
+    <div style="display:flex; gap:6px; align-items:flex-end; flex-wrap:wrap; margin-top:4px;">
+      <label style="${lbl}">In&iacute;cio<br><input type="text" data-prox-ini="${t.id}" data-iso-inicial="${ini}" ${somenteLeitura?"disabled":""} style="width:96px; font-size:10.5px;"></label>
+      <label style="${lbl}">T&eacute;rmino<br><input type="text" data-prox-fim="${t.id}" data-iso-inicial="${fim}" ${somenteLeitura?"disabled":""} style="width:96px; font-size:10.5px;"></label>
+      ${somenteLeitura ? "" : `<button type="button" class="btn secondary btn-sm" data-prox-salvar-datas="${t.id}" style="font-size:10.5px; padding:4px 7px;">Salvar datas</button>`}
+      ${(!somenteLeitura && gestor) ? `<button type="button" class="btn btn-sm" data-prox-finalizar="${t.id}" style="font-size:10.5px; padding:4px 7px;" title="Concluir a atividade sem passar pelo Kanban">&#10003; Finalizar atividade</button>` : ""}
+    </div>
+  </div>`;
+}
+function engLerDatasProx(wrap, id){
+  const iIn = wrap.querySelector(`[data-prox-ini="${id}"]`), fIn = wrap.querySelector(`[data-prox-fim="${id}"]`);
+  const ler = (el, nome)=>{
+    const txt = (el.value||"").trim(); if (!txt) return { valor:"" };
+    const iso = getDateValue(el);
+    if (!iso || !prazoIsoValido(iso)) return { erro:`${nome} invalida. Use dd/mm/aaaa com uma data que exista.` };
+    return { valor: iso };
+  };
+  const a = ler(iIn, "Data de inicio"); if (a.erro) return a;
+  const b = ler(fIn, "Data de termino"); if (b.erro) return b;
+  if (a.valor && b.valor && b.valor < a.valor) return { erro:"A data de termino nao pode ser anterior a data de inicio." };
+  return { ini: a.valor, fim: b.valor };
+}
+function engLigarProxDatas(wrap){
+  wrap.querySelectorAll("[data-prox-ini],[data-prox-fim]").forEach(el=>{ ensureDateMask(el); setDateValue(el, el.dataset.isoInicial || ""); });
+  wrap.querySelectorAll("[data-prox-salvar-datas]").forEach(b=>b.addEventListener("click", ()=>{
+    const id = parseInt(b.dataset.proxSalvarDatas), t = DB.tarefasEngenharia.find(x=>x.id===id); if (!t) return;
+    const r = engLerDatasProx(wrap, id); if (r.erro) { alert(r.erro); return; }
+    if (r.fim && r.fim > fmtISO(hojeUTC())) { alert("A data de termino nao pode ser depois de hoje."); return; }
+    t.dataInicioManual = r.ini || null; t.dataTerminoManual = r.fim || null;
+    saveDB(); renderEngKanban();
+    mostrarAviso("Datas salvas.");
+  }));
+  wrap.querySelectorAll("[data-prox-finalizar]").forEach(b=>b.addEventListener("click", ()=>{
+    if (!souGestorEng()) return;
+    const id = parseInt(b.dataset.proxFinalizar), t = DB.tarefasEngenharia.find(x=>x.id===id); if (!t || t.concluida) return;
+    const r = engLerDatasProx(wrap, id); if (r.erro) { alert(r.erro); return; }
+    if (!r.ini || !r.fim) { alert("Preencha a data de inicio e a data de termino para finalizar a atividade."); return; }
+    if (r.fim > fmtISO(hojeUTC())) { alert("A data de termino nao pode ser depois de hoje."); return; }
+    if (!confirm(`Finalizar a atividade "${t.titulo}" sem passar pelo Kanban?\n\nInicio: ${isoParaBR(r.ini)}\nTermino: ${isoParaBR(r.fim)}\n\nEla vai para Tarefas Finalizadas e as datas vao para o PPCP (Inicio e Entrega real).`)) return;
+    const [y,m,d] = r.fim.split("-").map(Number);
+    const agora = new Date().toISOString();
+    t.dataInicioManual = r.ini; t.dataTerminoManual = r.fim;
+    t.concluida = true; t.finalizada = true; t.rodando = false;
+    t.concluidaEm = agora; t.finalizadaEm = new Date(y, m-1, d, 12, 0, 0).toISOString();
+    t.aprovadaPor = emailUsuarioAtual; t.finalizadaSemKanban = { por: emailUsuarioAtual, em: agora };
+    const ult = (t.periodosAtivos||[])[ (t.periodosAtivos||[]).length-1 ]; if (ult && !ult.fim) ult.fim = agora;
+    engMenuProxAberto = null;
+    saveDB();
+    renderEngKanban(); renderEngPendencias();
+    const pg = document.getElementById("engpage-finalizadas"); if (pg && pg.classList.contains("active")) renderEngFinalizadas();
+    mostrarAviso("Atividade finalizada.");
+  }));
+}
 // ---- Proximas atividades: precisam ser feitas, mas ainda nao tem responsavel
 function renderEngProximas(){
   const wrap = document.getElementById("engProximasWrap"); if (!wrap) return;
@@ -13685,19 +13800,28 @@ function renderEngProximas(){
     (lista.length ? `<div style="display:flex; flex-direction:column; gap:8px; max-width:820px;">` + lista.map((t,idx)=>{
       const pedido = t.pedidoId ? getPedido(t.pedidoId) : null, lote = t.loteId ? DB.lotes.find(l=>l.id===t.loteId) : null;
       const s = situacaoPrazoTarefa(t);
-      return `<div class="card" style="padding:10px 12px; font-size:12px; border-left:4px solid #B7791F; margin:0;">
-        <div><span class="pill" style="background:#B7791F; margin-right:6px;">${idx+1}&ordm;</span><strong style="font-size:13px;">${escaparHtmlPerfil(t.titulo)}</strong>${engRotuloOrigem(t)}</div>
+      const podeEditarExcluir = !somenteLeitura && (gestor || chavePerfil(t.criadoPor)===chavePerfil(emailUsuarioAtual));
+      const menuAberto = engMenuProxAberto === t.id;
+      return `<div class="card acoes-cell" style="padding:10px 12px; font-size:12px; border-left:4px solid #B7791F; margin:0;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
+          <div><span class="pill" style="background:#B7791F; margin-right:6px;">${idx+1}&ordm;</span><strong style="font-size:13px;">${escaparHtmlPerfil(t.titulo)}</strong>${engRotuloOrigem(t)}</div>
+          ${podeEditarExcluir ? `<button type="button" class="acao-icon" data-prox-menu="${t.id}" title="Editar ou excluir" style="flex-shrink:0; font-size:13px; opacity:1;">&#9998;</button>` : ""}
+        </div>
+        ${podeEditarExcluir ? `<div class="menu-lote ${menuAberto?"":"hidden"}" style="top:34px; right:8px;">
+          <button type="button" data-prox-editar="${t.id}">Editar</button>
+          <button type="button" class="danger" data-prox-excluir="${t.id}">Excluir</button>
+        </div>` : ""}
         <div style="margin-top:2px;">${engGutBadge(t)}</div>
         ${t.descricaoOrigem ? `<div style="font-size:10px; margin-top:3px;">${escaparHtmlPerfil(t.descricaoOrigem)}</div>` : ""}
         <div class="muted" style="font-size:10px; margin-top:3px;">${pedido?("Pedido "+escaparHtmlPerfil(String(nPed(pedido)))):""}${pedido&&lote?" - ":""}${lote?("Lote "+escaparHtmlPerfil(String(lote.noLote))):""}</div>
         ${t.equipamentoNome ? `<div class="muted" style="font-size:10px;">&#9881; ${escaparHtmlPerfil(t.equipamentoNome)}</div>` : ""}
         ${t.numeroDesenho ? `<div class="muted" style="font-size:9px;">&#128208; Desenho: <strong>${escaparHtmlPerfil(t.numeroDesenho)}</strong></div>` : ""}
         ${s ? `<div style="font-size:10px; margin-top:3px; color:${s.cor}; ${s.forte?"font-weight:700;":""}">&#128197; ${s.texto}</div>` : ""}
+        ${engProxDatasHtml(t, somenteLeitura, gestor)}
         ${gestor ? engGutSelects(t) : ""}
         ${somenteLeitura ? "" : `<div style="display:flex; gap:4px; margin-top:6px; flex-wrap:wrap;">
           ${gestor ? `<select data-prox-resp="${t.id}" style="flex:1; min-width:110px; font-size:10.5px;"><option value="">- escolher -</option>${opcoesAtribuicaoHtml(pessoas)}</select><button type="button" class="btn btn-sm" data-prox-atribuir="${t.id}" style="font-size:10.5px; padding:4px 7px;">Atribuir</button>` : ""}
           ${(souEngenheiro() || gestor) ? `<button type="button" class="btn secondary btn-sm" data-prox-assumir="${t.id}" style="font-size:10.5px; padding:4px 7px;">Assumir</button>` : ""}
-          ${(gestor || chavePerfil(t.criadoPor)===chavePerfil(emailUsuarioAtual)) ? `<button type="button" class="acao-icon" data-prox-editar="${t.id}" title="Editar" style="font-size:12px; opacity:1;">&#9998;</button><button type="button" class="acao-icon danger" data-prox-excluir="${t.id}" title="Excluir" style="font-size:12px; opacity:1;">&#128465;</button>` : ""}
         </div>`}
       </div>`; }).join("") + `</div>` : '<p class="muted" style="font-size:12px;">Nenhuma atividade aguardando respons&aacute;vel.</p>');
   engLigarGut(wrap);
@@ -13714,9 +13838,17 @@ function renderEngProximas(){
     const v = wrap.querySelector(`[data-prox-resp="${id}"]`).value; if (!v) { alert("Escolha o responsavel."); return; }
     t.funcionario = v; saveDB(); renderEngKanban(); renderEngPendencias();
   }));
-  wrap.querySelectorAll("[data-prox-editar]").forEach(b=>b.addEventListener("click", ()=>abrirEdicaoTarefaEngenharia(parseInt(b.dataset.proxEditar))));
-  wrap.querySelectorAll("[data-prox-excluir]").forEach(b=>b.addEventListener("click", ()=>{
-    const id = parseInt(b.dataset.proxExcluir), t = DB.tarefasEngenharia.find(x=>x.id===id); if (!t) return;
+  wrap.querySelectorAll("[data-prox-menu]").forEach(b=>b.addEventListener("click", (e)=>{
+    e.stopPropagation();
+    const id = parseInt(b.dataset.proxMenu);
+    engMenuProxAberto = engMenuProxAberto===id ? null : id;
+    renderEngProximas();
+  }));
+  wrap.querySelectorAll("[data-prox-editar]").forEach(b=>b.addEventListener("click", (e)=>{ e.stopPropagation(); engMenuProxAberto = null; renderEngProximas(); abrirEdicaoTarefaEngenharia(parseInt(b.dataset.proxEditar)); }));
+  engLigarProxDatas(wrap);
+  wrap.querySelectorAll("[data-prox-excluir]").forEach(b=>b.addEventListener("click", (e)=>{
+    e.stopPropagation(); engMenuProxAberto = null;
+    const id = parseInt(b.dataset.proxExcluir), t = DB.tarefasEngenharia.find(x=>x.id===id); if (!t) { renderEngProximas(); return; }
     if (!confirm(`Excluir a atividade "${t.titulo}"?`)) return;
     removerDaColecao("tarefasEngenharia", x=>x.id!==id); saveDB(); renderEngKanban();
   }));
