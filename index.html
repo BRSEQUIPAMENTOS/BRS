@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 251 - 18/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 254 - 18/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 251 - 18/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 254 - 18/12/2026</p>
   </div>
 </div>
 
@@ -1373,7 +1373,7 @@
 <div id="qualidadePrintOverlay" class="hidden" style="position:fixed; inset:0; background:rgba(20,70,46,.5); z-index:900; display:flex; align-items:center; justify-content:center;">
   <div style="background:#fff; border-radius:10px; padding:20px; width:900px; max-width:95vw; max-height:90vh; overflow-y:auto;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-      <h3 style="margin:0;">Pre-visualizacao da impressao</h3>
+      <h3 style="margin:0;" id="qualPrintTitulo">Pre-visualizacao da impressao</h3>
       <div style="display:flex; gap:8px;">
         <button type="button" class="btn btn-sm" id="qualImprimirAgoraBtn">&#128424; Imprimir</button>
         <button type="button" class="acao-icon" id="qualFecharPrintBtn" title="Fechar">&#10005;</button>
@@ -2119,6 +2119,7 @@ function normalizarDB(db){
     delete l.itemPedido;
   });
   if (!db.pecasAvulsas) db.pecasAvulsas = [];
+  (db.tarefasEngenharia||[]).forEach(t=>{ if (t.titulo && /^CORRE..O - /.test(t.titulo)) t.titulo = t.titulo.replace(/^CORRE..O - /, "Corre\u00e7\u00e3o - "); });
   db.lotes.forEach(l=>{ // v245 guardava a situacao por lote; agora e por equipamento/peca
     if (l.expedicao && !l.expItens) {
       l.expItens = {};
@@ -2684,8 +2685,12 @@ function tentarEnviarAgora(){ dadosNaoEnviados = true; atualizarStatusSync("salv
 function atualizarStatusSync(estado){
   let bn = document.getElementById("bannerSync");
   if (!bn) { bn = document.createElement("div"); bn.id = "bannerSync"; bn.style.cssText = "position:fixed; top:0; left:50%; transform:translateX(-50%); z-index:2500; background:#B3261E; color:#fff; padding:7px 14px; border-radius:0 0 8px 8px; font-size:12.5px; box-shadow:0 3px 10px rgba(0,0,0,.3); display:none; max-width:92vw; text-align:center;"; document.body.appendChild(bn); }
-  if (estado === "erro" || estado === "local") {
-    bn.innerHTML = '&#9888; <b>Alterações NÃO enviadas à nuvem</b> &ndash; estão salvas só neste aparelho. Não limpe o navegador. Ao entrar de novo, elas serão somadas aos dados da equipe. ' + (estado==="erro" ? '<button type="button" onclick="tentarEnviarAgora()" style="margin-left:8px; padding:2px 9px; border-radius:5px; border:0; cursor:pointer;">Tentar enviar agora</button>' : '');
+  let pendente = false; try { pendente = !!localStorage.getItem(CHAVE_NAO_ENVIADO); } catch(e) {}
+  if ((estado === "erro" || estado === "local") && pendente) {
+    const btn = estado==="erro" ? '<button type="button" onclick="tentarEnviarAgora()" style="margin-left:8px; padding:2px 9px; border-radius:5px; border:0; cursor:pointer;">Tentar enviar agora</button>'
+      : '<button type="button" onclick="location.reload()" style="margin-left:8px; padding:2px 9px; border-radius:5px; border:0; cursor:pointer;">Reconectar</button>';
+    const motivo = (estado==="erro" && ultimoErroSync) ? ' <span style="opacity:.85;">(' + escaparHtmlPerfil(ultimoErroSync) + ')</span>' : '';
+    bn.innerHTML = '&#9888; <b>Alterações NÃO enviadas à nuvem</b> &ndash; estão salvas só neste aparelho. Não limpe o navegador.' + motivo + btn;
     bn.style.display = "block";
   } else bn.style.display = "none";
   const el = document.getElementById("syncStatus");
@@ -11200,6 +11205,7 @@ function abrirPreviewChecklistsLote(ids){
 }
 document.getElementById("qualFecharPrintBtn").addEventListener("click", ()=>{
   document.getElementById("qualidadePrintOverlay").classList.add("hidden");
+  document.getElementById("qualPrintTitulo").textContent = "Pre-visualizacao da impressao";
 });
 
 
@@ -11436,30 +11442,36 @@ function rncStatusDemanda(a){
 
 // ---- Correcoes da RNC dentro da atividade da Engenharia (pedido + lote) ----
 function engCorrecoesHtml(t, ro){
-  return '<div style="margin:3px 0;">' + engCorrecoesRnc(t).map(c=>`<label style="display:flex; gap:5px; align-items:flex-start; font-size:10.5px; margin:3px 0; ${c.feita?"opacity:.65;":""}"><input type="checkbox" data-corr-chk="${t.id}|${c.id}" ${c.feita?"checked":""} ${ro?"disabled":""} style="margin-top:2px;"><span><strong>${rncPref(c.rncId)} ${numRnc(c.rncSeq)}</strong>${c.novo&&!c.feita?' <span style="background:#B7791F; color:#fff; border-radius:7px; padding:0 5px; font-size:9px;">NOVA</span>':""}: ${escaparHtmlPerfil(c.texto)}${c.prazo?` <span class="muted">(prazo ${isoParaBR(c.prazo)})</span>`:""}${c.feita?`<br><span class="muted" style="font-size:9.5px;">&#10003; ${escaparHtmlPerfil(nomeExibicao(c.feitaPor||""))} em ${new Date(c.feitaEm).toLocaleDateString("pt-BR")}</span>`:""}</span></label>`).join("") + '<div class="muted" style="font-size:9.5px;">Marque cada atividade quando ela for realmente executada. O card s&oacute; segue para Aprova&ccedil;&atilde;o com todas marcadas.</div></div>';
+  return '<div style="margin:3px 0;">' + engCorrecoesRnc(t).map(c=>`<label style="display:flex; gap:5px; align-items:flex-start; font-size:10.5px; margin:3px 0; ${c.feita?"opacity:.65;":""}"><input type="checkbox" data-corr-chk="${t.id}|${c.id}" ${c.feita?"checked":""} ${ro?"disabled":""} style="margin-top:2px;"><span><a href="#" data-corr-abrir="${c.rncId}" title="Abrir a ${rncPref(c.rncId)} ${numRnc(c.rncSeq)}" style="font-weight:bold; color:#1F6C47; text-decoration:underline;">${rncPref(c.rncId)} ${numRnc(c.rncSeq)}</a>${c.novo&&!c.feita?' <span style="background:#B7791F; color:#fff; border-radius:7px; padding:0 5px; font-size:9px;">NOVA</span>':""}: ${escaparHtmlPerfil(c.texto)}${c.prazo?` <span class="muted">(prazo ${isoParaBR(c.prazo)})</span>`:""}${c.feita?`<br><span class="muted" style="font-size:9.5px;">&#10003; ${escaparHtmlPerfil(nomeExibicao(c.feitaPor||""))} em ${new Date(c.feitaEm).toLocaleDateString("pt-BR")}</span>`:""}</span></label>`).join("") + '<div class="muted" style="font-size:9.5px;">Marque cada atividade quando ela for realmente executada. O card s&oacute; segue para Aprova&ccedil;&atilde;o com todas marcadas.</div></div>';
 }
 function engCorrecoesRnc(t){ return Array.isArray(t.correcoesRnc) ? t.correcoesRnc : []; }
 function engCorrecoesPendentes(t){ return engCorrecoesRnc(t).filter(c=>!c.feita); }
-function engTituloCorrecao(nome){ return "CORRE\u00c7\u00c3O - " + (nome || "RNC"); }
+function engTituloCorrecao(nome){ return "Corre\u00e7\u00e3o - " + (nome || "RNC"); }
+function engTituloMelhoria(r){
+  let n = (r.equipamentoNome || "").trim();
+  if (!n) n = String(r.oportunidade || "").replace(/\s+/g, " ").trim().slice(0, 60);
+  return "Melhoria - " + (n || ("ROM " + numRnc(r.sequencia)));
+}
 function engCartaoCorrecao(r, criar){
-  if (!r.pedidoId || !r.loteId) return null;
-  const mesmo = t=>!t.finalizada && !t.concluida && t.origem && t.origem.correcao && t.pedidoId===r.pedidoId && t.loteId===r.loteId && (t.equipamentoRef||"")===(r.equipamentoRef||"");
+  const rom = r.tipo === "rom";
+  if (!rom && (!r.pedidoId || !r.loteId)) return null;
+  const mesmo = rom ? (t=>!t.finalizada && !t.concluida && t.origem && t.origem.melhoria && t.origem.rncId===r.id) : t=>!t.finalizada && !t.concluida && t.origem && !t.origem.melhoria && t.origem.correcao && t.pedidoId===r.pedidoId && t.loteId===r.loteId && (t.equipamentoRef||"")===(r.equipamentoRef||"");
   const achado = (DB.tarefasEngenharia||[]).find(mesmo);
   if (achado || !criar) return achado || null;
   const agora = new Date().toISOString();
-  const t = { id: DB.seq.tarefaEngenharia++, titulo: engTituloCorrecao(r.equipamentoNome), funcionario:null,
-    pedidoId:r.pedidoId, loteId:r.loteId, equipamentoRef:r.equipamentoRef||"", equipamentoNome:r.equipamentoNome||"",
+  const t = { id: DB.seq.tarefaEngenharia++, titulo: rom ? engTituloMelhoria(r) : engTituloCorrecao(r.equipamentoNome), funcionario:null,
+    pedidoId:r.pedidoId||null, loteId:r.loteId||null, equipamentoRef:r.equipamentoRef||"", equipamentoNome:r.equipamentoNome||"",
     numeroDesenho:"", coluna:"coleta", checklistProjeto:null, checklistDetalhamento:null,
     criadoEm:agora, criadoPor:emailUsuarioAtual, periodosAtivos:[], rodando:false, finalizada:false, atribuicaoPendente:null, atribuicaoRejeitada:null,
     prazo:null, dispensasPendentes:[], dispensaRejeitada:null, coResponsaveis:[], compartilhamentosPendentes:[], compartilhamentoRejeitado:null,
-    origem:{ tipo:"rnc", correcao:true, rncId:r.id, rncSeq:r.sequencia }, correcoesRnc:[] };
+    origem:{ tipo:"rnc", correcao:true, melhoria:rom, rncId:r.id, rncSeq:r.sequencia }, correcoesRnc:[] };
   DB.tarefasEngenharia.push(t);
   return t;
 }
 // junta cartoes de RNC antigos (um por RNC) no cartao unico de correcao por pedido + lote + equipamento/peca
 function engUnificarCartoesRnc(){
   if (nivelAcessoSetor("engenharia")==="visualizador") return false;
-  const lista = (DB.tarefasEngenharia||[]).filter(t=>!t.finalizada && !t.concluida && t.origem && t.origem.tipo==="rnc" && t.pedidoId && t.loteId);
+  const lista = (DB.tarefasEngenharia||[]).filter(t=>!t.finalizada && !t.concluida && t.origem && t.origem.tipo==="rnc" && !t.origem.melhoria && t.pedidoId && t.loteId);
   const grupos = new Map();
   for (const t of lista) { const k = t.pedidoId+"|"+t.loteId+"|"+(t.equipamentoRef||""); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(t); }
   let mudou = false;
@@ -11492,12 +11504,12 @@ function engNovaCorrecao(r, a){
 }
 function engSincronizarCorrecoesRnc(r, a){
   // devolve true quando a correcao ficou dentro de um card de correcao (nao precisa de demanda)
-  const pedLote = !!(r.pedidoId && r.loteId);
+  const pedLote = !!(r.pedidoId && r.loteId) || r.tipo === "rom";
   const ehEng = !!(a.setor==="Engenharia" && (a.acao||"").trim());
   let achada = null, dona = null;
   for (const t of (DB.tarefasEngenharia||[])) { const c = engCorrecoesRnc(t).find(x=>x.rncId===r.id && x.acaoId===a.id); if (c) { achada = c; dona = t; break; } }
   if (achada) {
-    const noLugar = pedLote && ehEng && dona.pedidoId===r.pedidoId && dona.loteId===r.loteId && (dona.equipamentoRef||"")===(r.equipamentoRef||"");
+    const noLugar = pedLote && ehEng && (r.tipo === "rom" ? !!(dona.origem && dona.origem.melhoria && dona.origem.rncId===r.id) : (!(dona.origem && dona.origem.melhoria) && dona.pedidoId===r.pedidoId && dona.loteId===r.loteId && (dona.equipamentoRef||"")===(r.equipamentoRef||"")));
     if (noLugar) { if (!achada.feita) { achada.texto = a.acao; achada.responsavel = a.responsavel||""; achada.prazo = a.prazo||""; } return true; }
     if (achada.feita) return pedLote && ehEng;   // ja executada: fica onde esta
     // RNC mudou de pedido/lote/equipamento (ou a acao saiu da Engenharia): tira do card antigo
@@ -11521,7 +11533,7 @@ function engSincronizarTodasRnc(){
   const total = ()=>(DB.tarefasEngenharia||[]).reduce((n,t)=>n+engCorrecoesRnc(t).length,0) + (DB.tarefasEngenharia||[]).length;
   const antes = total(); let mexeu = false;
   for (const r of (DB.rncs||[])) {
-    if (rncFinalizada(r) || !r.pedidoId || !r.loteId) continue;
+    if (rncFinalizada(r) || (r.tipo !== "rom" && (!r.pedidoId || !r.loteId))) continue;
     for (const a of (r.acoes||[])) {
       if (!a.id || a.setor!=="Engenharia" || !(a.acao||"").trim()) continue;
       const d = a.demandaEngId ? (DB.demandasEngRnc||[]).find(x=>x.id===a.demandaEngId) : null;
@@ -12492,6 +12504,7 @@ function abrirPreviewRnc(id, excluida){
   const r = (excluida ? (DB.rncsExcluidas||[]) : (DB.rncs||[])).find(x=>x.id===id); if (!r) return;
   document.getElementById("qualPrintPreview").innerHTML = `<div style="padding:14px;">${gerarRncPrintHtml(r)}</div>`;
   document.getElementById("qualidadePrintOverlay").classList.remove("hidden");
+  document.getElementById("qualPrintTitulo").textContent = `${rncPref(r)} ${numRnc(r.sequencia)}`;
   document.getElementById("qualImprimirAgoraBtn").onclick = ()=>imprimirComoPdf(gerarRncPrintHtml(r), `${rncPref(r)}-${numRnc(r.sequencia)}`, { margem: "9mm" });
 }
 
@@ -13502,10 +13515,26 @@ function engOrdenarPrioridade(lista){
     return (a.prazo||"9999-99-99").localeCompare(b.prazo||"9999-99-99") || a.id-b.id;
   });
 }
+// clique em qualquer "RNC 0001" das telas da Engenharia abre o documento na propria pagina (janela com X para fechar)
+document.addEventListener("click", e=>{
+  const a = e.target.closest && e.target.closest("[data-corr-abrir]"); if (!a) return;
+  e.preventDefault(); e.stopPropagation();
+  const id = parseInt(a.dataset.corrAbrir);
+  if ((DB.rncs||[]).some(r=>r.id===id)) abrirPreviewRnc(id);
+  else if ((DB.rncsExcluidas||[]).some(r=>r.id===id)) abrirPreviewRnc(id, true);
+  else mostrarAviso("Esse documento n\u00e3o existe mais (foi exclu\u00eddo).");
+}, true);
 function engRotuloOrigem(t){
   if (!t.origem) return "";
-  const seqs = t.origem.correcao ? [...new Set((t.correcoesRnc||[]).map(c=>c.rncSeq).filter(Boolean))].sort((a,b)=>a-b) : [];
-  const txt = t.origem.tipo==="rnc" ? (seqs.length ? rncPref(t.origem.rncId)+" "+seqs.map(numRnc).join(", ") : `${rncPref(t.origem.rncId)} ${numRnc(t.origem.rncSeq||0)}`) : (t.origem.tipo==="ppcp" ? "PPCP" : "");
+  const lk = (rncId, seq)=>`<a href="#" data-corr-abrir="${rncId}" title="Abrir o documento" style="color:inherit; text-decoration:underline; cursor:pointer;">${rncPref(rncId)} ${numRnc(seq||0)}</a>`;
+  let lista = [];
+  if (t.origem.tipo==="rnc") {
+    const vistos = new Map();
+    if (t.origem.correcao) (t.correcoesRnc||[]).forEach(c=>{ if (c.rncId!=null && c.rncSeq && !vistos.has(c.rncId)) vistos.set(c.rncId, c.rncSeq); });
+    if (!vistos.size) vistos.set(t.origem.rncId, t.origem.rncSeq);
+    lista = [...vistos.entries()].sort((a,b)=>a[1]-b[1]);
+  }
+  const txt = t.origem.tipo==="rnc" ? lista.map(([id,sq])=>lk(id,sq)).join(", ") : (t.origem.tipo==="ppcp" ? "PPCP" : "");
   const aviso = t.origem.removidoDoPpcp ? `<div style="font-size:9px; font-weight:700; color:var(--danger); margin-top:2px;">&#9888; Item removido do PPCP &ndash; gestor decide se exclui</div>` : "";
   return (txt ? `<span style="display:inline-block; font-size:9px; font-weight:700; padding:1px 6px; border-radius:8px; background:#E8F3E3; color:var(--primary-dark); margin-left:3px;">${txt}</span>` : "") + aviso;
 }
