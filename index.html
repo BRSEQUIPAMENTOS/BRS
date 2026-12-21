@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 262 - 21/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 264 - 21/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 262 - 21/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 264 - 21/12/2026</p>
   </div>
 </div>
 
@@ -855,6 +855,7 @@
       <div class="card">
         <div class="field" style="max-width:400px;"><label class="field-label">Selecione o Pedido</label><select id="expPedidoSelect"></select></div>
         <div id="expResumoPedido" style="margin-top:6px; font-weight:600;"></div>
+        <div id="expAvisoProntos" style="margin-top:12px;"></div>
         <div id="expResumoLotes" style="margin-top:14px;"></div>
       </div>
     </section>
@@ -2247,7 +2248,7 @@ function normalizarDB(db){
     if (t.prazo === undefined) t.prazo = null;
     if (t.atribuicaoPendente === undefined) t.atribuicaoPendente = null;
     if (t.atribuicaoRejeitada === undefined) t.atribuicaoRejeitada = null;
-    if (!t.periodosAtivos) t.periodosAtivos = [{ inicio: t.criadoEm, fim: null }];
+    if (!t.periodosAtivos) t.periodosAtivos = [];
     if (t.rodando === undefined) {
       const ultimo = t.periodosAtivos[t.periodosAtivos.length-1];
       t.rodando = !!(ultimo && !ultimo.fim) && t.coluna!=="suspensa" && t.coluna!=="aprovacao";
@@ -8592,6 +8593,7 @@ function abrirSetorInternoBruto(setorId){
   } else if (setorId === "expedicao") {
     mostrarTelaPrincipal("expedicaoRoot");
     renderExpedicao();
+    try { const n = expLotesProntosParaLiberar().length; if (n) mostrarAviso(`${n} lote(s) com todos os itens finalizados, prontos para "Liberado para expedicao".`); } catch(e) {}
   } else if (setorId === "qualidade") {
     mostrarTelaPrincipal("qualidadeRoot");
     renderQualidade();
@@ -10490,6 +10492,11 @@ function renderExpedicao(){
   sel.onchange = renderExpedicaoPedido;
   renderExpedicaoPedido();
 }
+function expAtualizarAvisoProntos(){
+  const el = document.getElementById("expAvisoProntos"); if (!el) return;
+  el.innerHTML = expAvisoProntosHtml();
+  el.querySelectorAll("[data-exp-ir-pedido]").forEach(a=>a.addEventListener("click", ev=>{ ev.preventDefault(); const sel = document.getElementById("expPedidoSelect"); sel.value = a.dataset.expIrPedido; renderExpedicaoPedido(); }));
+}
 
 // data em que o lote deve ficar pronto: a maior data entre os itens (real, quando concluido; senao a prevista)
 function previsaoProntoLote(lote){
@@ -10519,6 +10526,32 @@ function expItensDoLote(lote){
   const pcs = DB.pecasAvulsas.filter(p=>p.loteId===lote.id).map(p=>({ tipo:"peca", refId:p.id, key:"peca|"+p.id, nome:p.nome, qtd: Math.max(1, parseInt(p.quantidade)||1), itemPedido: p.itemPedido||"" }));
   return [...eqs, ...pcs];
 }
+// itens do PPCP (Itens do Lote) que ainda nao tem entrega real, do equipamento ou da peca/conjunto
+function expPendenciasProducao(lote, it){
+  let todos;
+  if (it.tipo==="equipamento") {
+    todos = [];
+    for (const [itemId, row] of getItensLoteByLote(lote.id).entries()) { const m = getItem(itemId); if (m && m.equipamentoId===it.refId) todos.push({ nome: m.nome, feito: !!row.dataReal }); }
+  } else todos = DB.itensAvulsos.filter(i=>i.pecaAvulsaId===it.refId && i.rastrear!==false).map(i=>({ nome: i.itemNome||"item", feito: !!i.dataReal }));
+  if (!todos.length) return ["nenhum item lancado em Itens do Lote"];
+  return todos.filter(x=>!x.feito).map(x=>x.nome);
+}
+function expSemItens(pend){ return pend.length===1 && pend[0]==="nenhum item lancado em Itens do Lote"; }
+function expTxtPend(pend){ return expSemItens(pend) ? "sem itens no PPCP" : `faltam ${pend.length} item(ns)`; }
+function expLoteTodoFinalizado(lote){ return expItensDoLote(lote).every(it=>!expPendenciasProducao(lote, it).length); }
+// lotes com todos os itens finalizados e algo ainda nao liberado para expedicao
+function expLotesProntosParaLiberar(){
+  return DB.lotes.filter(l=>l.pedidoId && !loteEstaEncerrado(l) && getPedido(l.pedidoId) && expItensDoLote(l).length && expLoteTodoFinalizado(l) && expItensDoLote(l).some(it=>!expEstadoItem(l, it.key).liberadoExpedicao));
+}
+function expAvisoProntosHtml(){
+  const ls = expLotesProntosParaLiberar();
+  if (!ls.length) return "";
+  const porPed = new Map(); ls.forEach(l=>{ if (!porPed.has(l.pedidoId)) porPed.set(l.pedidoId, []); porPed.get(l.pedidoId).push(l); });
+  return `<div style="margin:0 0 12px; padding:10px 12px; border-radius:8px; background:#E3F1E0; border:1px solid #7FB77E; font-size:13px;">
+    <b>&#10004; Lotes com todos os itens finalizados &ndash; prontos para "Liberado para expedi&ccedil;&atilde;o":</b>
+    <div style="margin-top:4px;">${[...porPed.entries()].map(([pid, arr])=>{ const p = getPedido(pid); return `<a href="#" data-exp-ir-pedido="${pid}" style="font-weight:600;">Pedido ${escaparHtmlPerfil(nPed(p))}</a> &ndash; ${arr.map(l=>"Lote "+escaparHtmlPerfil(l.noLote)).join(", ")}`; }).join("<br>")}</div>
+  </div>`;
+}
 function expEstadoItem(lote, key){ return (lote.expItens && lote.expItens[key]) || {}; }
 const EXP_ETAPAS = [
   { chave:"liberadoExpedicao",    rotulo:"Liberado para expedição",    exigeChecklist:false },
@@ -10537,6 +10570,10 @@ function expMarcar(loteId, key, chave, marcado){
   if (!expPodeEditar()) { alert("Voce nao tem permissao para alterar a situacao da expedicao."); return false; }
   const et = EXP_ETAPAS.find(x=>x.chave===chave);
   const it = expItensDoLote(lote).find(x=>x.key===key); if (!it) return false;
+  if (marcado && chave==="liberadoExpedicao") {
+    const pend = expPendenciasProducao(lote, it);
+    if (pend.length) { alert(`Nao e possivel marcar "Liberado para expedicao" para ${it.nome}: ainda ha ${pend.length} item(ns) sem finalizar em Itens do Lote:\n\n- ${pend.slice(0,10).join("\n- ")}${pend.length>10?"\n...":""}\n\nFinalize os itens (Entrega real) e tente de novo.`); return false; }
+  }
   if (marcado && et.exigeChecklist && it.tipo==="equipamento" && checklistExigidoParaEquip(it.refId) && !checklistAprovado(lote.id, it.refId)) {
     const r = resumoChecklistsEquip(lote.id, it.refId);
     alert(`Nao e possivel marcar "${et.rotulo}" para ${it.nome}: falta Checklist de Qualidade aprovado` + (r.total>1 ? ` (${r.aprovados} de ${r.total} unidades aprovadas)` : "") + ".\n\nVa no setor Qualidade, aprove o checklist e tente de novo.");
@@ -10552,6 +10589,7 @@ function expMarcar(loteId, key, chave, marcado){
 }
 
 function renderExpedicaoPedido(){
+  try { expAtualizarAvisoProntos(); } catch(e) { console.error(e); }
   const pedidoId = parseInt(document.getElementById("expPedidoSelect").value);
   const pedido = DB.pedidos.find(p=>p.id===pedidoId);
   const resumoPedidoEl = document.getElementById("expResumoPedido");
@@ -10571,9 +10609,12 @@ function renderExpedicaoPedido(){
       const itens = expItensDoLote(lote);
       const cards = itens.map(it=>{
         const st = expEstadoItem(lote, it.key);
+        const pend = expPendenciasProducao(lote, it);
         const botoes = EXP_ETAPAS.map(et=>{
           const x = st[et.chave];
           const quando = x ? `<span style="display:block; font-size:11px; font-weight:400; margin-top:2px;">${fmtBR(parseDate(dataLocalISO(x.em)))}${x.por?" &middot; "+e(nomeExibicao(x.por)):""}</span>` : "";
+          const bloq = !x && et.chave==="liberadoExpedicao" && pend.length;
+          if (bloq) return `<div style="padding:10px 12px; margin-top:6px; border-radius:10px; font-size:14px; border:2px dashed var(--border); color:#8A8F87;">&#128274; ${et.rotulo}<span style="display:block; font-size:11.5px; margin-top:2px; color:#B7791F;">${expTxtPend(pend)}${expSemItens(pend)?"":": "+e(pend.slice(0,3).join(", "))+(pend.length>3?"...":"")}</span></div>`;
           return `<button type="button" data-exp-btn-lote="${lote.id}" data-exp-key="${e(it.key)}" data-exp-chave="${et.chave}" data-exp-marcado="${x?"1":"0"}" ${pode?"":"disabled"}
             style="display:block; width:100%; text-align:left; padding:12px 12px; margin-top:6px; border-radius:10px; font-size:15px; font-weight:700; border:2px solid ${x?"var(--ok)":"var(--border)"}; background:${x?"#E8F5E9":"#fff"}; color:${x?"var(--ok)":"var(--text)"}; ${pode?"cursor:pointer;":"opacity:.75;"}">
             ${x?"&#9745;":"&#9744;"} ${et.rotulo}${quando}</button>`;
@@ -10599,7 +10640,10 @@ function renderExpedicaoPedido(){
     const itens = expItensDoLote(lote);
     const linhas = itens.map(it=>{
       const st = expEstadoItem(lote, it.key);
-      const cel = et=>{ const x = st[et.chave]; return `<td style="text-align:center; vertical-align:top;"><label style="display:inline-flex; flex-direction:column; align-items:center; gap:2px; ${pode?"cursor:pointer;":"opacity:.8;"}"><input type="checkbox" data-exp-lote="${lote.id}" data-exp-key="${e(it.key)}" data-exp-chave="${et.chave}" ${x?"checked":""} ${pode?"":"disabled"} style="width:18px; height:18px;">${x ? `<span class="muted" style="font-size:10.5px;">${e(nomeExibicao(x.por))}<br>${isoParaBR(String(x.em||"").slice(0,10))}</span>` : ""}</label></td>`; };
+      const pend = expPendenciasProducao(lote, it);
+      const cel = et=>{ const x = st[et.chave];
+        if (!x && et.chave==="liberadoExpedicao" && pend.length) return `<td style="text-align:center; vertical-align:top;" title="Itens sem finalizar: ${e(pend.join(", "))}"><span style="font-size:16px; color:#8A8F87;">&#128274;</span><div style="font-size:10.5px; color:#B7791F;">${expTxtPend(pend)}</div></td>`;
+        return `<td style="text-align:center; vertical-align:top;"><label style="display:inline-flex; flex-direction:column; align-items:center; gap:2px; ${pode?"cursor:pointer;":"opacity:.8;"}"><input type="checkbox" data-exp-lote="${lote.id}" data-exp-key="${e(it.key)}" data-exp-chave="${et.chave}" ${x?"checked":""} ${pode?"":"disabled"} style="width:18px; height:18px;">${x ? `<span class="muted" style="font-size:10.5px;">${e(nomeExibicao(x.por))}<br>${isoParaBR(String(x.em||"").slice(0,10))}</span>` : ""}</label></td>`; };
       return `<tr><td>${it.tipo==="equipamento" ? "Equipamento" : "Pe&ccedil;a/conjunto"}</td><td><strong>${e(it.nome)}</strong>${it.itemPedido ? `<div class="muted" style="font-size:11px;">Item do pedido: ${e(it.itemPedido)}</div>` : ""}</td><td style="text-align:center;">${it.qtd}</td>${EXP_ETAPAS.map(cel).join("")}</tr>`;
     }).join("") || '<tr><td colspan="6" class="muted">Este lote nao tem equipamentos nem pecas/conjuntos cadastrados.</td></tr>';
     return `<div class="card" style="margin-bottom:10px;">
@@ -13870,7 +13914,9 @@ function calcularTempoTrabalhadoMinutos(inicioISO, fimISO, config){
 function calcularTempoTotalTarefaMinutos(tarefa){
   const config = DB.configEngenharia;
   if (!config || !config.horaInicio || !config.horaEncerramento) return null;
-  const periodos = tarefa.periodosAtivos && tarefa.periodosAtivos.length ? tarefa.periodosAtivos : [{inicio:tarefa.criadoEm, fim:null}];
+  // so conta o tempo do cronometro (Iniciar/Pausar); sem nenhum periodo = sem tempo (antes contava desde a criacao do card)
+  const periodos = (tarefa.periodosAtivos||[]).filter(p=>p && p.inicio);
+  if (!periodos.length) return null;
   let total = 0;
   for (const p of periodos) {
     const min = calcularTempoTrabalhadoMinutos(p.inicio, p.fim, config);
