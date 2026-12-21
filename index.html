@@ -492,7 +492,7 @@
     </form>
     <div style="text-align:center; margin-top:8px;"><a href="#" id="loginEsqueciSenhaLink" style="font-size:12px; color:#8A8F87;">Esqueci minha senha</a></div>
     <div id="loginMsg" style="margin-top:10px; font-size:12.5px; min-height:18px;"></div>
-    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 256 - 18/12/2026</div>
+    <div style="margin-top:8px; font-size:10.5px; color:#9AA79F; text-align:center;">Versao 262 - 21/12/2026</div>
     <div id="loginOfflineWrap" class="hidden" style="margin-top:6px;">
       <button id="loginOfflineBtn" style="width:100%; padding:8px; background:transparent; color:#8A8F87; border:1px solid #E1E6DE; border-radius:6px; font-size:12.5px; cursor:pointer;">Continuar sem conexao (usa os dados salvos neste navegador)</button>
     </div>
@@ -531,7 +531,7 @@
     <div id="painelPastasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(172px, 1fr)); gap:14px;"></div>
     <div id="painelGestor" style="margin-top:34px;"></div>
     <div id="painelMinhasAtividades" style="margin-top:28px;"></div>
-    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 256 - 18/12/2026</p>
+    <p style="margin:30px 0 0; font-size:11px; color:#9AA79F;">Versao 262 - 21/12/2026</p>
   </div>
 </div>
 
@@ -665,6 +665,7 @@
     <div class="sb-usuario hidden" style="font-size:10.5px; color:var(--gray); margin-bottom:14px;"><span class="sb-usuario-email"></span> &middot; <a href="#" class="sb-logout" style="color:var(--primary);">Sair</a></div>
     <button class="gestao-navbtn active" data-gestaopage="indicadores">Indicadores (PPCP)</button>
     <button class="gestao-navbtn" data-gestaopage="qualidade">Indicadores da Qualidade</button>
+    <button class="gestao-navbtn" data-gestaopage="engenharia">Indicadores da Engenharia</button>
     <button class="gestao-navbtn" data-gestaopage="acompanhamento">Acompanhamento de Pedido</button>
     <button class="gestao-navbtn" data-gestaopage="fluxograma">Fluxograma</button>
     <button class="gestao-navbtn hidden" id="gestaoNavAtividades" data-gestaopage="atividades">Minhas Atividades (GUT)</button>
@@ -674,6 +675,18 @@
       <div class="banner"><h1>Indicadores (PPCP)</h1><p>Panorama dos lotes, itens e custos entre reunioes</p></div>
       <div class="card">
         <div id="gestaoIndicadores"></div>
+      </div>
+    </section>
+
+    <section id="gestaopage-engenharia" class="page">
+      <div class="banner"><h1>Indicadores da Engenharia</h1><p>Horas dedicadas a cada etapa (Coleta de Dados, Projeto, Revis&otilde;es, Detalhamento), pelo cron&ocirc;metro dos cards</p></div>
+      <div class="card">
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+          <div class="field"><label class="field-label" for="geDe">De</label><input type="date" id="geDe" class="input-leitura"></div>
+          <div class="field"><label class="field-label" for="geAte">At&eacute;</label><input type="date" id="geAte" class="input-leitura"></div>
+          <div class="field"><label class="field-label" for="geResp">Respons&aacute;vel</label><select id="geResp" class="input-leitura"></select></div>
+        </div>
+        <div id="geConteudo"></div>
       </div>
     </section>
 
@@ -753,6 +766,7 @@
             <label style="font-size:12.5px; display:flex; align-items:center; gap:4px;"><input type="checkbox" id="acompRelConcluidas" style="width:auto;"> Incluir atividades concluidas no relatorio</label>
             <button type="button" class="btn secondary btn-sm btn-leitura" id="gestaoGerarRelatorioBtn">&#128231; Relatorio para e-mail</button>
             <button type="button" class="btn secondary btn-sm btn-leitura" id="gestaoGerarPdfBtn">&#128196; Gerar PDF</button>
+            <button type="button" class="btn btn-sm btn-leitura" id="gestaoRelSemanalBtn" title="Gera um Excel so com a aba 'Engenharia e Produção', no modelo do relatorio semanal dos gestores, para substituir a aba no arquivo principal">&#128202; Relat&oacute;rio semanal (Excel)</button>
           </div>
         </div>
       </div>
@@ -3003,14 +3017,40 @@ function todosItensConcluidos(lote){
 }
 // encerramento explicito (lote.encerrado). Lotes antigos (sem a marca) herdam a regra automatica uma unica vez.
 function loteEstaEncerrado(lote){
-  if (lote.encerrado === undefined) lote.encerrado = todosItensConcluidos(lote);
+  if (lote.encerrado === undefined) lote.encerrado = lote.pedidoId ? loteTodoExpedido(lote) : todosItensConcluidos(lote);
   return lote.encerrado === true;
 }
+// lote com pedido: so encerra (sozinho) quando todos os equipamentos/pecas estiverem "Expedido"; se desmarcar, volta a ficar ativo
+function loteTodoExpedido(lote){ const its = expItensDoLote(lote); return its.length>0 && its.every(it=>expEstadoItem(lote, it.key).expedido); }
+function loteAtualizarEncerramentoPorExpedicao(lote){
+  if (!lote || !lote.pedidoId) return false;
+  const tudo = loteTodoExpedido(lote);
+  if (tudo && lote.encerrado !== true) { lote.encerrado = true; lote.encerradoEm = fmtISO(hojeUTC()); lote.encerradoPorExpedicao = true; try { mostrarAviso(`Lote ${lote.noLote} expedido por completo: encerrado automaticamente.`); } catch(e) {} return true; }
+  if (!tudo && lote.encerrado === true && lote.encerradoPorExpedicao) { lote.encerrado = false; lote.encerradoEm = null; lote.encerradoPorExpedicao = false; try { mostrarAviso(`Lote ${lote.noLote} voltou para Lotes Ativos (item desmarcado de Expedido).`); } catch(e) {} return true; }
+  return false;
+}
+// uma vez so: lotes com pedido encerrados a mao nos ultimos 30 dias, sem tudo marcado como Expedido, voltam a ficar ativos
+// (os mais antigos ficam como estao: sao historico, ja foram entregues antes da Expedicao existir)
+function migrarEncerramentoPorExpedicao(){
+  if (!DB || DB.migrEncerramentoExpedicao) return [];
+  const limite = fmtISO(addDays(hojeUTC(), -30));
+  const reabertos = [];
+  for (const l of DB.lotes) {
+    if (!l.pedidoId || l.encerrado !== true || l.encerradoPorExpedicao) continue;
+    if (!l.encerradoEm || l.encerradoEm < limite) continue;
+    if (loteTodoExpedido(l)) { l.encerradoPorExpedicao = true; continue; }
+    l.encerrado = false; l.encerradoEm = null; reabertos.push(l.noLote);
+  }
+  DB.migrEncerramentoExpedicao = new Date().toISOString();
+  return reabertos;
+}
+function podeEncerrarLoteManual(lote){ return !!lote && !lote.pedidoId; }
 function encerrarLote(lote){ lote.encerrado = true; lote.encerradoEm = fmtISO(hojeUTC()); saveDB(); }
 function reabrirLote(lote){ lote.encerrado = false; lote.encerradoEm = null; saveDB(); }
 function perguntarEncerrarLote(lote){
   if (!lote || loteEstaEncerrado(lote) || !todosItensConcluidos(lote)) return;
-  if (confirm(`Todos os itens do Lote ${lote.noLote} estao com data de entrega preenchida.\n\nPode encerrar o lote?`)) {
+  if (!podeEncerrarLoteManual(lote)) { try { mostrarAviso(`Lote ${lote.noLote}: todos os itens prontos. Ele encerra sozinho quando tudo for marcado como Expedido na Expedicao.`); } catch(e) {} return; }
+  if (confirm(`Todos os itens do Lote ${lote.noLote} (sem pedido - estoque) estao com data de entrega preenchida.\n\nPode encerrar o lote?`)) {
     encerrarLote(lote);
     try { renderItensLote(); } catch(e){}
   }
@@ -4773,7 +4813,7 @@ function ativarPaginaSetor(rootId, prefixo, classeBtn, chaveDataset, nome){
   if (pagina) pagina.classList.add("active");
   document.querySelectorAll("."+classeBtn).forEach(b=>b.classList.toggle("active", b.dataset[chaveDataset]===nome));
 }
-function showGestaoPage(nome){ ativarPaginaSetor("gestaoRoot", "gestaopage-", "gestao-navbtn", "gestaopage", nome); if (nome === "qualidade") { try { renderGestaoQualidade(); } catch(e) { console.error(e); } } if (nome === "fluxograma") { try { renderFluxograma(); } catch(e) { console.error(e); } } if (nome === "atividades") { try { renderAtividades(); } catch(e) { console.error(e); } } }
+function showGestaoPage(nome){ ativarPaginaSetor("gestaoRoot", "gestaopage-", "gestao-navbtn", "gestaopage", nome); if (nome === "qualidade") { try { renderGestaoQualidade(); } catch(e) { console.error(e); } } if (nome === "engenharia") { try { renderGestaoEngenharia(); } catch(e) { console.error(e); } } if (nome === "fluxograma") { try { renderFluxograma(); } catch(e) { console.error(e); } } if (nome === "atividades") { try { renderAtividades(); } catch(e) { console.error(e); } } }
 function showAdminPage(nome){ ativarPaginaSetor("adminRoot", "adminpage-", "admin-navbtn", "adminpage", nome); }
 document.querySelectorAll(".gestao-navbtn").forEach(b=>b.addEventListener("click", ()=>showGestaoPage(b.dataset.gestaopage)));
 document.querySelectorAll(".admin-navbtn").forEach(b=>b.addEventListener("click", ()=>showAdminPage(b.dataset.adminpage)));
@@ -5841,7 +5881,7 @@ function renderLotes(){
             <table style="margin-top:4px;"><tr><th>Equipamento/Peca</th><th>Item Pedido</th><th>Descricao</th><th>Qtd</th></tr>
             ${linhasEquipPeca.map(l=>`<tr><td>${l.nome}</td><td>${l.itemPedido}</td><td>${l.descricao}</td><td>${l.qtd}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">Nenhum equipamento ou peca cadastrado.</td></tr>'}</table>
             <div class="lote-rodape"><button type="button" class="btn btn-sm" data-ir-itens="${lote.id}" title="Abrir a tela Itens do Lote deste lote">Ir para os Itens do Lote &rsaquo;</button>
-              ${todosItensConcluidos(lote)?`<button class="btn btn-sm" data-encerrar-lote="${lote.id}" style="background:var(--ok); color:#fff;">Encerrar lote</button>`:""}</div>
+              ${podeEncerrarLoteManual(lote) ? `<button class="btn btn-sm" data-encerrar-lote="${lote.id}" style="background:var(--ok); color:#fff;" title="Lote sem pedido (estoque): nao passa pela Expedicao">Encerrar lote</button>` : (todosItensConcluidos(lote) ? `<span class="muted" style="font-size:11.5px;">Encerra sozinho quando tudo for marcado como Expedido</span>` : "")}</div>
           </div>
           <div class="lote-edit ${lotesEdicao.has(lote.id)?"":"hidden"}" data-edicao>
             <div style="font-weight:700; font-size:13px; margin-bottom:2px;">Editando o Lote ${lote.noLote} <span class="muted" style="font-weight:400;">- use &#10003; para validar ou &#10005; para reprovar (no topo do lote)</span></div>
@@ -6024,7 +6064,8 @@ function renderLotes(){
       btn.addEventListener("click", (e)=>{
         e.stopPropagation();
         const lote = DB.lotes.find(l=>l.id===parseInt(btn.dataset.encerrarLote)); if (!lote) return;
-        if (!confirm(`Encerrar o Lote ${lote.noLote}? Ele passa para Lotes Encerrados (pode ser reaberto la).`)) return;
+        if (!podeEncerrarLoteManual(lote)) { alert("Lote com pedido so encerra pela Expedicao, quando todos os itens forem marcados como Expedido."); return; }
+        if (!confirm(`Encerrar o Lote ${lote.noLote} (sem pedido - estoque)? Ele passa para Lotes Encerrados (pode ser reaberto la).${todosItensConcluidos(lote) ? "" : "\n\nAtencao: ainda ha itens sem data de entrega."}`)) return;
         encerrarLote(lote);
         renderLotes();
       });
@@ -6944,7 +6985,7 @@ function renderItensUmLote(lote, resumoEl, lista, unico){
     `<span class="chip"><span class="muted">Data Limite de Entrega</span> <b>${dataLimite?fmtBR(dataLimite):"-"}</b>${dl.diasPausa>0?` <i class="muted">(original ${fmtBR(dl.dataLimiteOriginal)} + ${dl.diasPausa}d pausados)</i>`:""}</span>`+
     `<span class="chip"><span class="muted">Caminho dos itens</span> <b>${prazoLote!==null?prazoLote+" dias":"-"}</b></span>`+
     (dl.inviavelDias>0 ? `<span class="chip danger"><b>&#9888; Prazo inviavel: faltam ${dl.inviavelDias} dia(s)</b></span>` : "")+
-    (todosItensConcluidos(lote) ? `<button class="btn" id="btnEncerrarLoteItens" style="background:var(--ok); color:#fff; padding:4px 12px;">Encerrar lote</button>` : "");
+    (podeEncerrarLoteManual(lote) ? `<button class="btn" id="btnEncerrarLoteItens" style="background:var(--ok); color:#fff; padding:4px 12px;" title="Lote sem pedido (estoque)">Encerrar lote</button>` : (todosItensConcluidos(lote) ? `<span class="chip"><span class="muted">Itens prontos &ndash; encerra quando tudo for marcado como <b>Expedido</b></span></span>` : ""));
   { const be = resumoEl.querySelector("#btnEncerrarLoteItens"); if (be) be.onclick = ()=>perguntarEncerrarLote(lote); }
   { // separacao: atraso de execucao x atraso por prazo do pedido
     let nExec=0, nPed=0; const nomesExec=[], nomesPed=[];
@@ -7789,6 +7830,7 @@ const SETORES = [
 
 function iniciarApp(){
   try { if (DB && engSincronizarPpcp()) saveDB(); } catch(e) { console.error(e); }
+  try { if (DB && !DB.migrEncerramentoExpedicao) { const r = migrarEncerramentoPorExpedicao(); saveDB(); if (r.length) setTimeout(()=>mostrarAviso(`Lotes que voltaram para Lotes Ativos ate serem marcados como Expedido: ${r.join(", ")}`), 1500); } } catch(e) { console.error(e); }
   document.getElementById("alertaDiasInput").value = DB.settings.alertaDias;
   document.getElementById("alertaDiasInput").addEventListener("change", (e)=>{
     DB.settings.alertaDias = parseInt(e.target.value) || 5;
@@ -7994,6 +8036,7 @@ function gestaoPaginasImplicitas(){
   const ger = Object.keys((a && a.setores) || {}).filter(k=>a.setores[k]==="gestor");
   const pg = new Set();
   if (ger.includes("qualidade")) pg.add("qualidade");
+  if (ger.includes("engenharia")) pg.add("engenharia");
   if (ger.some(k=>k!=="qualidade")) ["indicadores","acompanhamento","fluxograma"].forEach(x=>pg.add(x));
   return pg;
 }
@@ -9150,6 +9193,7 @@ function renderGestao(){
     if (pgImp && (!atv || (!pgImp.has(atv.id.replace("gestaopage-","")) && atv.id !== "gestaopage-atividades"))) showGestaoPage(paginaInicialGestao());
   } catch(e) { console.error(e); }
   try { renderGestaoQualidade(); } catch(e) { console.error(e); }
+  try { renderGestaoEngenharia(); } catch(e) { console.error(e); }
   try { document.getElementById("gestaoNavAtividades").classList.toggle("hidden", !souGestorDeAlgumSetor()); renderAtividades(); } catch(e) { console.error(e); }
   const ind = calcularIndicadoresPPCP();
 
@@ -9951,11 +9995,11 @@ function relLinhasAtv6(lista, rotulo){
 }
 function relFaixa(txt, cor){ return `<tr><td colspan="6" style="padding:7px 10px; background:${cor||"#E3ECDC"}; border:1px solid #C9D6BF; font-size:13.5px; font-weight:bold; color:#14462E;">${txt}</td></tr>`; }
 function relLinhaObs(txt){ return txt ? `<tr><td colspan="6" style="padding:5px 10px; background:#FFF8E1; border:1px solid #EADFB5; font-size:12.5px;"><b>Obs.:</b> ${txt}</td></tr>` : ""; }
-function relLinhaExpedicao(lote){
+function relLinhaExpedicao(lote, semPrevisao){
   const itens = expItensDoLote(lote);
   if (!itens.length) return "";
   const td = `padding:4px 10px; border:1px solid #DDE5D6; font-size:12.5px;`;
-  let h = `<tr><td colspan="6" style="padding:4px 10px; border:1px solid #DDE5D6; background:#EEF4E8; font-size:12px; font-weight:bold; color:#14462E;">Expedi&ccedil;&atilde;o &ndash; Lote ${escaparHtmlSimples(lote.noLote)} &nbsp;|&nbsp; <span style="font-weight:normal; color:#222;">${expTextoPronto(lote).html}</span></td></tr>`;
+  let h = `<tr><td colspan="6" style="padding:4px 10px; border:1px solid #DDE5D6; background:#EEF4E8; font-size:12px; font-weight:bold; color:#14462E;">Expedi&ccedil;&atilde;o &ndash; Lote ${escaparHtmlSimples(lote.noLote)}${semPrevisao ? "" : ` &nbsp;|&nbsp; <span style="font-weight:normal; color:#222;">${expTextoPronto(lote).html}</span>`}</td></tr>`;
   for (const it of itens) {
     const st = expEstadoItem(lote, it.key);
     const marcas = EXP_ETAPAS.map(et=>{
@@ -9967,48 +10011,397 @@ function relLinhaExpedicao(lote){
   }
   return h;
 }
+// situacao do lote para os relatorios: semaforo, itens concluidos, o que esta em andamento e o que vem a seguir
+function relSituacaoLote(lote){
+  const alertaDias = DB.settings.alertaDias, hoje = hojeUTC();
+  const st = calcularStatusLoteCompleto(lote, alertaDias, hoje);
+  const { dataLimite } = calcularDataLimiteLote(lote);
+  const pr = previsaoProntoLote(lote);
+  const encerrado = loteEstaEncerrado(lote);
+  const variosEq = (lote.equipamentoIds||[]).length > 1;
+  const andamento = [], proximos = [], atrasados = [];
+  let total = 0, concluidos = 0;
+  const avaliar = (nome, row, r)=>{
+    total++;
+    if (row.dataReal) { concluidos++; return; }
+    if (row.dataSolicitacao) { andamento.push({ nome, prev: r.dataPrevista || null, atrasado: r.status==="ATRASADO" }); if (r.status==="ATRASADO") atrasados.push(nome); }
+    else { proximos.push({ nome, lim: r.dataLimiteSolicitacao || null, critico: r.status==="CRITICO - SOLICITAR URGENTE" }); if (r.status==="CRITICO - SOLICITAR URGENTE") atrasados.push(nome+" (solicitar)"); }
+  };
+  for (const [itemId, row] of getItensLoteByLote(lote.id).entries()) {
+    const meta = getItem(itemId); if (!meta) continue;
+    let r; try { r = calcularStatusItem(lote, row, alertaDias, hoje); } catch(e) { continue; }
+    const eq = variosEq ? getEquipamento(meta.equipamentoId) : null;
+    avaliar((eq ? eq.nome+": " : "") + meta.nome, row, r);
+  }
+  for (const peca of DB.pecasAvulsas.filter(p=>p.loteId===lote.id)) {
+    for (const ia of DB.itensAvulsos.filter(i=>i.pecaAvulsaId===peca.id && i.rastrear!==false)) {
+      let r; try { r = calcularStatusItemAvulso(lote, ia, alertaDias, hoje); } catch(e) { continue; }
+      avaliar(peca.nome+": "+(ia.itemNome||"item"), ia, r);
+    }
+  }
+  andamento.sort((a,b)=>(a.prev?a.prev.getTime():9e15)-(b.prev?b.prev.getTime():9e15));
+  proximos.sort((a,b)=>(a.lim?a.lim.getTime():9e15)-(b.lim?b.lim.getTime():9e15));
+  let semaforo, rotulo;
+  if (encerrado || st.status==="CONCLUIDO") { semaforo = "Verde"; rotulo = "Conclu\u00eddo"; }
+  else if (st.status==="URGENTE") { semaforo = "Vermelho"; rotulo = (st.tipos||[]).includes("PEDIDO") ? "Prazo vencido" : "Atrasado"; }
+  else if (st.status==="ATENCAO" || (pr.data && dataLimite && pr.data > dataLimite)) { semaforo = "Amarelo"; rotulo = "Aten\u00e7\u00e3o"; }
+  else if (st.status==="SEM ITENS CADASTRADOS") { semaforo = "Amarelo"; rotulo = "Sem itens"; }
+  else { semaforo = "Verde"; rotulo = "No prazo"; }
+  return { semaforo, rotulo, status: st.status, tipos: st.tipos||[], total, concluidos, andamento, proximos, atrasados, dataLimite, previsao: pr.data, previsaoConcluida: pr.concluido, encerrado };
+}
+const REL_COR_SEMAFORO = { Verde:{ bg:"#E3F1E0", fg:"#1F6C47", bd:"#7FB77E" }, Amarelo:{ bg:"#FFF4CC", fg:"#8A6100", bd:"#E8C547" }, Vermelho:{ bg:"#FDE2E1", fg:"#B42318", bd:"#E58A84" } };
+function relChipSemaforo(sit){
+  const c = REL_COR_SEMAFORO[sit.semaforo];
+  return `<span style="display:inline-block; padding:2px 10px; border-radius:10px; background:${c.bg}; color:${c.fg}; border:1px solid ${c.bd}; font-size:12px; font-weight:bold; white-space:nowrap;">&#9679; ${sit.rotulo}</span>`;
+}
+function relTextoAndamento(sit){
+  const x = escaparHtmlSimples;
+  const partes = [];
+  if (sit.andamento.length) partes.push(`<b>Em andamento:</b> ` + sit.andamento.map(a=>`${x(a.nome)}${a.prev?` (prev. ${fmtBR(a.prev).slice(0,5)})`:""}${a.atrasado?' <span style="color:#B42318; font-weight:bold;">atrasado</span>':""}`).join("; "));
+  if (sit.proximos.length) partes.push(`<b>Pr&oacute;ximo a solicitar:</b> ` + sit.proximos.slice(0,2).map(a=>`${x(a.nome)}${a.lim?` (at&eacute; ${fmtBR(a.lim).slice(0,5)})`:""}${a.critico?' <span style="color:#B42318; font-weight:bold;">urgente</span>':""}`).join("; ") + (sit.proximos.length>2 ? ` <span style="color:#6B7B70;">+${sit.proximos.length-2}</span>` : ""));
+  if (!partes.length) partes.push(sit.total ? "<b>Todos os itens conclu&iacute;dos.</b>" : '<span style="color:#6B7B70;">Nenhum item cadastrado no lote.</span>');
+  return partes.join("<br>");
+}
+/* Relatorio por pedido: um bloco separado para cada lote; lotes agrupados ficam dentro de uma moldura com as atividades comuns */
 function gerarSecaoPedido(pedido){
+  const x = escaparHtmlSimples;
   const dataEntrada = parseDate(pedido.dataEntrada);
   const prazoEntregaData = dataEntrada && pedido.prazoPedido ? addPrazo(dataEntrada, pedido.prazoPedido) : null;
-  let html = `<div style="margin:0 0 6px; padding:8px 12px; background:#14462E; color:#fff; border-radius:4px;"><span style="font-size:16px; font-weight:bold;">Pedido ${nPed(pedido)} &ndash; ${escaparHtmlSimples(pedido.cliente||"")}</span><br><span style="font-size:12.5px;">Prazo de entrega: <b>${prazoEntregaData?fmtBR(prazoEntregaData):"-"}</b>${pedido.rede?" &nbsp;|&nbsp; Rede: <b>"+escaparHtmlSimples(pedido.rede)+"</b>":""}</span></div>`;
-  const fmtObs = x=>`${x.dataObs?fmtBR(parseDate(x.dataObs)):new Date(x.data).toLocaleDateString('pt-BR')} - ${escaparHtmlSimples(x.texto).replace(/\n/g,"<br>")}`;
-  const obsLista = filtro => DB.statusPedido.filter(x=>x.tipo==="obs" && filtro(x)).sort((a,b)=>String(b.dataObs||b.data).localeCompare(String(a.dataObs||a.data))).map(fmtObs);
-  const juntaObs = (principal, lista)=>{ const q = []; if (principal) q.push(escaparHtmlSimples(principal).replace(/\n/g,"<br>")); q.push(...lista); return q.join("<br>"); };
-  html += relObsHtml(juntaObs(pedido.obsAcomp, obsLista(x=>x.pedidoId===pedido.id && !x.loteId && !x.grupoId && !x.grupoItemId)));
   const lotes = DB.lotes.filter(l=>l.pedidoId===pedido.id).sort((a,b)=>(a.ordem||1e9)-(b.ordem||1e9) || a.id-b.id);
-  let linhas = "";
-  const faixaLote = lote=>{ const {dataLimite} = calcularDataLimiteLote(lote); const nome = typeof nomesEquipamentosLote==="function" ? nomesEquipamentosLote(lote) : "";
-    return relFaixa(`${lote.ordem?lote.ordem+"&ordm; &ndash; ":""}Lote ${lote.noLote}${nome?" &ndash; "+escaparHtmlSimples(nome):""}${loteEstaEncerrado(lote)?" (encerrado)":""} <span style="font-weight:normal; font-size:12.5px;">&nbsp;|&nbsp; Limite de entrega: <b>${dataLimite?fmtBR(dataLimite):"-"}</b></span>`); };
-  const corpoLote = lote=>{
-    const alvos = [...(lote.equipamentoIds||[]).map(id=>{const e=getEquipamento(id);return {tipo:"equip",id,nome:e?e.nome:"?"};}), ...DB.pecasAvulsas.filter(x=>x.loteId===lote.id).map(x=>({tipo:"peca",id:x.id,nome:x.nome}))];
-    const eqs = alvos.filter(a=>a.tipo==="equip").map(a=>escaparHtmlSimples(a.nome)), pcs = alvos.filter(a=>a.tipo==="peca").map(a=>escaparHtmlSimples(a.nome));
-    let r = faixaLote(lote) + ((eqs.length||pcs.length) ? `<tr><td colspan="6" style="padding:5px 10px; border:1px solid #DDE5D6; background:#FAFCF8; font-size:12.5px;">${[eqs.length?`<b>Equipamentos:</b> ${eqs.join("; ")}`:"", pcs.length?`<b>Conjuntos/pe&ccedil;as:</b> ${pcs.join("; ")}`:""].filter(Boolean).join(" &nbsp;|&nbsp; ")}</td></tr>` : "") + relLinhaExpedicao(lote) + relLinhaObs(juntaObs(lote.obsAcomp, obsLista(x=>x.pedidoId===pedido.id && x.loteId===lote.id)));
-    let n = relLinhasAtv6(DB.atividadesAcomp.filter(a=>a.loteId===lote.id && !a.alvoTipo && !a.grupoId), "Geral do lote");
-    for (const al of alvos) { const t = relLinhasAtv6(DB.atividadesAcomp.filter(a=>a.loteId===lote.id && a.alvoTipo===al.tipo && a.alvoId===al.id), escaparHtmlSimples(al.nome)); n += t; }
-    return r + n;
+  const sits = new Map(lotes.map(l=>[l.id, relSituacaoLote(l)]));
+  const cont = { Verde:0, Amarelo:0, Vermelho:0 }; for (const s of sits.values()) cont[s.semaforo]++;
+  let html = `<div style="margin:0 0 8px; padding:9px 12px; background:#14462E; color:#fff; border-radius:4px;"><span style="font-size:16px; font-weight:bold;">Pedido ${nPed(pedido)} &ndash; ${x(pedido.cliente||"")}</span><br><span style="font-size:12.5px;">Prazo de entrega: <b>${prazoEntregaData?fmtBR(prazoEntregaData):"-"}</b>${pedido.rede?" &nbsp;|&nbsp; Rede: <b>"+x(pedido.rede)+"</b>":""} &nbsp;|&nbsp; ${lotes.length} lote(s): ${cont.Verde} no prazo, ${cont.Amarelo} em aten&ccedil;&atilde;o, ${cont.Vermelho} atrasado(s)</span></div>`;
+  const fmtObs = o=>`${o.dataObs?fmtBR(parseDate(o.dataObs)):new Date(o.data).toLocaleDateString('pt-BR')} - ${x(o.texto).replace(/\n/g,"<br>")}`;
+  const obsLista = filtro => DB.statusPedido.filter(o=>o.tipo==="obs" && filtro(o)).sort((a,b)=>String(b.dataObs||b.data).localeCompare(String(a.dataObs||a.data))).map(fmtObs);
+  const juntaObs = (principal, lista)=>{ const q = []; if (principal) q.push(x(principal).replace(/\n/g,"<br>")); q.push(...lista); return q.join("<br>"); };
+  html += relObsHtml(juntaObs(pedido.obsAcomp, obsLista(o=>o.pedidoId===pedido.id && !o.loteId && !o.grupoId && !o.grupoItemId)));
+  const TD = "padding:6px 10px; border:1px solid #DDE5D6; font-size:12.5px; vertical-align:top;";
+  const cabAtv = `<tr><th ${REL_TH} width="20%">Equipamento / &aacute;rea</th><th ${REL_TH} width="28%">Atividade</th><th ${REL_TH} width="12%">Setor</th><th ${REL_TH} width="18%">Respons&aacute;vel</th><th ${REL_TH} width="10%">Prazo</th><th ${REL_TH} width="12%">Situa&ccedil;&atilde;o</th></tr>`;
+  const semAtv = `<tr><td colspan="6" style="${TD} color:#8A8F87; font-style:italic;">Nenhuma atividade em aberto.</td></tr>`;
+  const gruposItens = (DB.gruposItensAcomp||[]).filter(g=>g.pedidoId===pedido.id);
+  const tabelaLote = (lote, dentroDeGrupo)=>{
+    const sit = sits.get(lote.id), c = REL_COR_SEMAFORO[sit.semaforo];
+    const nome = nomesEquipamentosLote(lote);
+    const pcs = DB.pecasAvulsas.filter(p=>p.loteId===lote.id).map(p=>p.nome);
+    let t = `<table style="border-collapse:collapse; width:100%; table-layout:fixed; margin:0 0 14px; border-left:5px solid ${c.bd};">`;
+    t += `<tr><td colspan="6" style="padding:8px 10px; background:#E3ECDC; border:1px solid #C9D6BF;"><table style="width:100%; border-collapse:collapse;"><tr><td style="font-size:14.5px; font-weight:bold; color:#14462E;">${lote.ordem?lote.ordem+"&ordm; &ndash; ":""}Lote ${x(lote.noLote)}${nome && nome!=="-"?" &ndash; "+x(nome):""}${sit.encerrado?" (encerrado)":""}</td><td style="text-align:right; width:150px;">${relChipSemaforo(sit)}</td></tr></table></td></tr>`;
+    t += `<tr><td colspan="6" style="${TD} background:#FAFCF8;">Limite de entrega: <b>${sit.dataLimite?fmtBR(sit.dataLimite):"-"}</b> &nbsp;|&nbsp; ${sit.previsaoConcluida?"Pronto em":"Previs&atilde;o de pronto"}: <b${sit.previsao&&sit.dataLimite&&sit.previsao>sit.dataLimite?' style="color:#B42318;"':""}>${sit.previsao?fmtBR(sit.previsao):"-"}</b> &nbsp;|&nbsp; Itens conclu&iacute;dos: <b>${sit.concluidos} de ${sit.total}</b>${pcs.length?` &nbsp;|&nbsp; Pe&ccedil;as/conjuntos: ${pcs.map(x).join("; ")}`:""}</td></tr>`;
+    t += `<tr><td colspan="6" style="${TD}">${relTextoAndamento(sit)}</td></tr>`;
+    const gi = gruposItens.filter(g=>g.membros.some(m=>m.loteId===lote.id));
+    t += relLinhaExpedicao(lote, true);
+    t += relLinhaObs(juntaObs(lote.obsAcomp, obsLista(o=>o.loteId===lote.id && !o.grupoId && !o.grupoItemId).concat(gi.flatMap(g=>obsLista(o=>o.grupoItemId===g.id)))));
+    const alvos = [...(lote.equipamentoIds||[]).map(id=>{const e=getEquipamento(id);return {tipo:"equip",id,nome:e?e.nome:"?"};}), ...DB.pecasAvulsas.filter(p=>p.loteId===lote.id).map(p=>({tipo:"peca",id:p.id,nome:p.nome}))];
+    let n = relLinhasAtv6(DB.atividadesAcomp.filter(a=>a.loteId===lote.id && !a.alvoTipo && !a.grupoId && !a.grupoItemId), "Geral do lote");
+    for (const al of alvos) n += relLinhasAtv6(DB.atividadesAcomp.filter(a=>a.loteId===lote.id && a.alvoTipo===al.tipo && a.alvoId===al.id && !a.grupoItemId), x(al.nome));
+    for (const g of gi) {
+      const outros = g.membros.filter(m=>m.loteId!==lote.id).map(rotuloMembroAcomp);
+      const meus = g.membros.filter(m=>m.loteId===lote.id).map(m=>{ const v = alvoValidoAcomp(m); return v ? v.nome : "?"; });
+      n += relLinhasAtv6(DB.atividadesAcomp.filter(a=>a.grupoItemId===g.id), `${x(meus.join(", "))}<br><span style="font-size:11px;">em conjunto com ${x(outros.join(" + "))}</span>`);
+    }
+    t += `<tr><td colspan="6" style="padding:5px 10px; background:#F4F7F1; border:1px solid #DDE5D6; font-size:12px; font-weight:bold; color:#14462E;">Atividades do lote${dentroDeGrupo?" (al&eacute;m das comuns do grupo)":""}</td></tr>` + cabAtv + (n || semAtv);
+    return t + `</table>`;
   };
-  for (const g of (DB.gruposItensAcomp||[]).filter(g=>g.pedidoId===pedido.id)) {
-    const at = relLinhasAtv6(DB.atividadesAcomp.filter(a=>a.grupoItemId===g.id), "Grupo"), ob = obsLista(x=>x.grupoItemId===g.id).join("<br>");
-    if (at || ob) linhas += relFaixa(`Equipamentos/pe&ccedil;as agrupados: ${escaparHtmlSimples(nomesGrupoItem(g.id))}`, "#F2EFD8") + relLinhaObs(ob) + at;
-  }
   const feitos = new Set();
   for (const lote of lotes) {
     if (feitos.has(lote.id)) continue;
-    const membros = lote.grupoAcomp ? lotes.filter(x=>x.grupoAcomp===lote.grupoAcomp) : [];
-    if (membros.length>=2) {
+    const membros = lote.grupoAcomp ? lotes.filter(l=>l.grupoAcomp===lote.grupoAcomp) : [];
+    if (membros.length >= 2) {
       const gid = lote.grupoAcomp; membros.forEach(m=>feitos.add(m.id));
-      linhas += relFaixa(`Lotes agrupados: ${escaparHtmlSimples(membros.map(m=>m.noLote).join(" + "))} <span style="font-weight:normal; font-size:12.5px;">(atividades comuns aos lotes)</span>`, "#D5E4C6") + relLinhaObs(obsLista(x=>x.grupoId===gid).join("<br>")) + relLinhasAtv6(DB.atividadesAcomp.filter(a=>a.grupoId===gid), "Grupo");
-      for (const m of membros) linhas += corpoLote(m);
-    } else { feitos.add(lote.id); linhas += corpoLote(lote); }
+      const pior = ["Vermelho","Amarelo","Verde"].find(s=>membros.some(m=>sits.get(m.id).semaforo===s));
+      const comuns = relLinhasAtv6(DB.atividadesAcomp.filter(a=>a.grupoId===gid), "Comum ao grupo");
+      html += `<div style="margin:4px 0 16px; padding:10px 10px 2px 12px; border:2px solid #7FA35B; border-radius:6px; background:#F7FAF3;">
+        <div style="font-size:15px; font-weight:bold; color:#14462E;">LOTES AGRUPADOS: ${membros.map(m=>"Lote "+x(m.noLote)).join(" + ")} &nbsp;${relChipSemaforo({ semaforo: pior, rotulo: pior==="Vermelho"?"Algum lote atrasado":pior==="Amarelo"?"Aten\u00e7\u00e3o":"No prazo" })}</div>
+        <div style="font-size:12px; color:#4A5A4F; margin:2px 0 8px;">Estes lotes s&atilde;o acompanhados juntos. As atividades comuns valem para todos eles; logo abaixo vem a situa&ccedil;&atilde;o de cada lote.</div>
+        ${relObsHtml(obsLista(o=>o.grupoId===gid).join("<br>"))}
+        <table style="border-collapse:collapse; width:100%; table-layout:fixed; margin:0 0 12px;"><tr><td colspan="6" style="padding:5px 10px; background:#D5E4C6; border:1px solid #C9D6BF; font-size:12px; font-weight:bold; color:#14462E;">Atividades comuns aos lotes do grupo</td></tr>${cabAtv}${comuns || semAtv}</table>
+        ${membros.map(m=>tabelaLote(m, true)).join("")}
+      </div>`;
+    } else { feitos.add(lote.id); html += tabelaLote(lote, false); }
   }
-  html += lotes.length || linhas ? `<table style="border-collapse:collapse; width:100%; table-layout:fixed; margin:8px 0;"><tr><th ${REL_TH} width="17%">Equipamento / &aacute;rea</th><th ${REL_TH} width="29%">Atividade</th><th ${REL_TH} width="12%">Setor</th><th ${REL_TH} width="20%">Respons&aacute;vel</th><th ${REL_TH} width="10%">Prazo</th><th ${REL_TH} width="12%">Situa&ccedil;&atilde;o</th></tr>${linhas}</table>` : `<p style="color:#8A8F87;">Nenhum Lote cadastrado para este Pedido.</p>`;
+  if (!lotes.length) html += `<p style="color:#8A8F87;">Este pedido ainda n&atilde;o tem lotes.</p>`;
   const historico = DB.statusPedido.filter(s=>s.pedidoId===pedido.id && s.setor!=="Sistema" && s.tipo!=="obs").sort((a,b)=>new Date(b.data)-new Date(a.data)).slice(0,5);
   if (historico.length) {
     html += `<div style="margin:12px 0 4px; font-weight:bold; color:#14462E; font-size:13.5px;">&Uacute;ltimos registros de status</div><table style="border-collapse:collapse; width:100%; table-layout:fixed;"><tr><th ${REL_TH} width="12%">Data</th><th ${REL_TH} width="16%">Setor</th><th ${REL_TH}>Registro</th></tr>`;
-    for (const s of historico) html += `<tr><td ${REL_TD}>${new Date(s.data).toLocaleDateString('pt-BR')}</td><td ${REL_TD}>${escaparHtmlSimples(s.setor||"-")}</td><td ${REL_TD}>${escaparHtmlSimples(s.texto).replace(/\n/g,"<br>")}</td></tr>`;
+    for (const s of historico) html += `<tr><td ${REL_TD}>${new Date(s.data).toLocaleDateString('pt-BR')}</td><td ${REL_TD}>${x(s.setor||"-")}</td><td ${REL_TD}>${x(s.texto).replace(/\n/g,"<br>")}</td></tr>`;
     html += `</table>`;
   }
   return html;
+}
+
+/* =====================================================================
+   RELATORIO SEMANAL - aba "Engenharia e Produção" (Excel para substituir a aba do arquivo dos gestores)
+   ===================================================================== */
+function semIntervalos(){
+  const hoje = hojeUTC(); const dow = hoje.getUTCDay();
+  const seg = addDays(hoje, -((dow+6)%7));
+  return { hoje, seg, sex: addDays(seg,4), fimSemana: addDays(seg,6), fimProx: addDays(seg,13) };
+}
+function semDdMm(d){ return d ? fmtBR(d).slice(0,5) : ""; }
+function semMaiusc(t){ return String(t||"").toLocaleUpperCase("pt-BR"); }
+function semPiorSemaforo(lista){ return ["Vermelho","Amarelo","Verde"].find(s=>lista.includes(s)) || "Verde"; }
+function semNaSemana(iso, iv){ if (!iso) return false; const d = parseDate(String(iso).slice(0,10)); return d && d >= iv.seg && d <= iv.hoje; }
+function semDataLocal(instante){ return instante ? parseDate(dataLocalISO(instante)) : null; }
+// unidades do relatorio: cada lote, ou um grupo de lotes agrupados (pedidos abertos)
+function semUnidades(){
+  const out = [];
+  for (const pedido of pedidosAbertos()) {
+    const lotes = DB.lotes.filter(l=>l.pedidoId===pedido.id).sort((a,b)=>(a.ordem||1e9)-(b.ordem||1e9) || a.id-b.id);
+    const feitos = new Set();
+    for (const l of lotes) {
+      if (feitos.has(l.id)) continue;
+      const g = l.grupoAcomp ? lotes.filter(x=>x.grupoAcomp===l.grupoAcomp) : [];
+      const membros = g.length>=2 ? g : [l];
+      membros.forEach(m=>feitos.add(m.id));
+      out.push({ pedido, membros, grupoId: g.length>=2 ? l.grupoAcomp : null });
+    }
+  }
+  return out;
+}
+function semAtividadesDaUnidade(u){
+  const ids = new Set(u.membros.map(l=>l.id));
+  const gis = new Set((DB.gruposItensAcomp||[]).filter(g=>g.membros.some(m=>ids.has(m.loteId))).map(g=>g.id));
+  return DB.atividadesAcomp.filter(a=>(a.loteId && ids.has(a.loteId)) || (u.grupoId && a.grupoId===u.grupoId) || (a.grupoItemId && gis.has(a.grupoItemId)));
+}
+function semRespCurto(email){ if (!email) return ""; const n = nomeExibicao(email) || ""; return semMaiusc(n.includes("@") ? n.split("@")[0] : n.split(" ")[0]); }
+function semRespItem(lote, nomeItem){
+  if (!/desenvolvimento/i.test(nomeItem)) return "";
+  const t = DB.tarefasEngenharia.find(t=>!t.concluida && t.loteId===lote.id && t.origem && t.origem.tipo==="ppcp" && t.funcionario);
+  return t ? semRespCurto(t.funcionario) : "";
+}
+function semEtapaExpedicao(lote){
+  const itens = expItensDoLote(lote); if (!itens.length) return null;
+  const todos = ch=>itens.every(it=>expEstadoItem(lote, it.key)[ch]);
+  if (todos("expedido")) return "EXPEDIDO";
+  if (todos("liberadoCarregamento")) return "LIBERADO P/ CARREGAMENTO";
+  if (todos("liberadoExpedicao")) return "LIBERADO P/ EXPEDIÇÃO";
+  return null;
+}
+function semClienteCurto(c){ return semMaiusc(String(c||"").replace(/\b(LTDA\.?|S\/?A|EIRELI|ME|EPP)\b\.?/gi,"").replace(/[\s\-–,.]+$/,"").trim()); }
+function semRotuloUnidade(pedido, membros){
+  const nomes = [...new Set(membros.flatMap(l=>[...getEquipamentosDoLote(l).map(e=>e.nome), ...DB.pecasAvulsas.filter(p=>p.loteId===l.id).map(p=>p.nome)]))];
+  const lotesTxt = membros.length>1 ? "LOTES "+membros.map(l=>l.noLote).join(", ").replace(/, ([^,]*)$/, " E $1") : "LOTE "+membros[0].noLote;
+  const eq = nomes.length ? " - " + semMaiusc(nomes.slice(0,2).join(", ")) + (nomes.length>2 ? " +"+(nomes.length-2) : "") : "";
+  return `Pedido ${nPed(pedido)} - ${semClienteCurto(pedido.cliente)} ${lotesTxt}${eq}`;
+}
+// fase do lote a partir do item em andamento (como no relatorio feito a mao: "EM FABRICACAO (PRAZO 23/12)")
+function semFaseDoItem(nome){
+  const n = (nome||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  const col = colunaKanbanPorNomeItem(nome);
+  if (col==="desenvolvimento") return { fase:"EM DESENVOLVIMENTO - ENGENHARIA", acao:"FINALIZAR DESENVOLVIMENTO", prog:"DESENVOLVIMENTO" };
+  if (col==="estrutura") return { fase:"PPCP ELABORANDO ESTRUTURA DE PRODUTO", acao:"FINALIZAR ESTRUTURA DE PRODUTO", prog:"PPCP: ESTRUTURA DE PRODUTO" };
+  if (col==="mapacompras" || col==="compras") return { fase:"EM COMPRAS", acao:"RECEBER COMPRAS", prog:"COMPRAS" };
+  if (col==="nesting") return { fase:"EM NESTING / CORTE", acao:"FINALIZAR NESTING / CORTE", prog:"NESTING / CORTE" };
+  if (col==="terceiros") { const s = semMaiusc(nome); return { fase:`AGUARDANDO RETORNO - ${s}`, acao:`RECEBER ITENS - ${s}`, prog:`TERCEIROS: ${s}` }; }
+  if (col==="producao") return n.includes("montagem") ? { fase:"EM MONTAGEM", acao:"FINALIZAR MONTAGEM", prog:"MONTAGEM" } : { fase:"EM FABRICAÇÃO", acao:"FINALIZAR FABRICAÇÃO", prog:"FABRICAÇÃO" };
+  const s = semMaiusc(nome); return { fase:`EM ANDAMENTO - ${s}`, acao:`FINALIZAR ${s}`, prog:s };
+}
+function semItemPrincipal(s){ // o item que define a fase: o mais atrasado / mais proximo em andamento; se nada comecou, o proximo a solicitar
+  const nomeLimpo = n=>String(n).replace(/^[^:]+:\s*/,"");
+  if (s.andamento.length) { const a = s.andamento.find(x=>x.atrasado) || s.andamento[0]; return { ...semFaseDoItem(nomeLimpo(a.nome)), data: a.prev, atrasado: a.atrasado, iniciado: true, nome: nomeLimpo(a.nome) }; }
+  if (s.proximos.length) { const p = s.proximos[0]; return { ...semFaseDoItem(nomeLimpo(p.nome)), data: p.lim, atrasado: p.critico, iniciado: false, nome: nomeLimpo(p.nome) }; }
+  return null;
+}
+function semUltimaMarcaExp(lote){
+  let ult = null;
+  for (const it of expItensDoLote(lote)) { const st = expEstadoItem(lote, it.key); for (const et of EXP_ETAPAS) { const x = st[et.chave]; if (x && x.em && (!ult || x.em > ult.em)) ult = { em: x.em, rot: et.chave }; } }
+  return ult;
+}
+function semFraseSituacao(l, s){
+  if (s.total && s.concluidos===s.total) {
+    const etapa = semEtapaExpedicao(l), ult = semUltimaMarcaExp(l), d = ult ? ` (${semDdMm(semDataLocal(ult.em))})` : "";
+    if (etapa) return etapa + d;
+    return "SEM PENDÊNCIAS DE FABRICAÇÃO / AGUARDANDO LIBERAÇÃO P/ EXPEDIÇÃO";
+  }
+  if (!s.total) return "SEM ATIVIDADE LANÇADA NO PPCP";
+  const ip = semItemPrincipal(s); if (!ip) return "";
+  if (!ip.iniciado) return `AGUARDANDO INÍCIO - ${semMaiusc(ip.nome)}${ip.data?` (SOLICITAR ATÉ ${semDdMm(ip.data)})`:""}${ip.atrasado?" - ATRASADO":""}`;
+  return `${ip.fase}${ip.data?` (PRAZO ${semDdMm(ip.data)})`:""}${ip.atrasado?" - ATRASADO":""}`;
+}
+function semFrasePlano(l, s, iv){
+  if (s.total && s.concluidos===s.total) {
+    const etapa = semEtapaExpedicao(l);
+    if (etapa==="EXPEDIDO") return null;
+    return !etapa ? "LIBERAR P/ EXPEDIÇÃO" : etapa==="LIBERADO P/ EXPEDIÇÃO" ? "LIBERAR P/ CARREGAMENTO" : "CARREGAR / EXPEDIR";
+  }
+  if (!s.total) return "LANÇAR ATIVIDADES NO PPCP";
+  const ip = semItemPrincipal(s); if (!ip) return null;
+  if (!ip.iniciado) return `SOLICITAR ${semMaiusc(ip.nome)}${ip.data?` (${semDdMm(ip.data)})`:""}`;
+  const fimLote = (s.andamento.length + s.proximos.length)===1 && ip.data && ip.data <= iv.fimProx;
+  const verbo = (ip.atrasado || (ip.data && ip.data <= iv.fimProx)) ? ip.acao : ip.acao.replace(/^FINALIZAR/, "SEGUIR");
+  return `${verbo}${ip.data?` (${semDdMm(ip.data)})`:""}${fimLote?" E EXPEDIR":""}`;
+}
+function semJuntar(u, partes){ // partes: [{l, txt}] -> texto unico (lotes agrupados com a mesma situacao saem uma vez so)
+  const validas = partes.filter(p=>p.txt);
+  if (!validas.length) return "";
+  if (u.membros.length===1 || new Set(validas.map(p=>p.txt)).size===1) return validas[0].txt;
+  return validas.map(p=>`LOTE ${p.l.noLote}: ${p.txt}`).join(" / ");
+}
+function semDadosRelatorio(){
+  const iv = semIntervalos();
+  const unidades = semUnidades();
+  const realizado = [], planejado = [], programacao = [], riscos = [];
+  const riscosPorPedido = new Map();
+  for (const u of unidades) {
+    const rotulo = semRotuloUnidade(u.pedido, u.membros);
+    const sits = u.membros.map(l=>({ l, s: relSituacaoLote(l) }));
+    const sem = semPiorSemaforo(sits.map(x=>x.s.semaforo));
+    // 1) realizado: em que fase cada lote esta
+    const concluido = sits.every(({s})=>s.total && s.concluidos===s.total);
+    realizado.push({ a: rotulo, b: semJuntar(u, sits.map(({l,s})=>({ l, txt: semFraseSituacao(l, s) }))), c: concluido ? "Concluído" : "Pendente", d: sem });
+    // 2) proxima semana: a proxima acao de cada lote
+    const plano = semJuntar(u, sits.map(({l,s})=>({ l, txt: semFrasePlano(l, s, iv) })));
+    if (plano) planejado.push({ a: rotulo, b: plano, c: "Pendente", d: sem });
+    // 3) programacao: uma linha por lote com a fase e a data
+    for (const { l, s } of sits) {
+      if (s.total && s.concluidos===s.total) continue;
+      const ip = semItemPrincipal(s); if (!ip) continue;
+      const resp = semRespItem(l, ip.nome);
+      programacao.push({ a: semRotuloUnidade(u.pedido, [l]), b: ip.prog + (resp?` (${resp})`:""), c: ip.data, d: !ip.data ? "" : ip.data <= iv.fimSemana ? "Esta semana" : ip.data <= iv.fimProx ? "Próxima semana" : "Após próxima semana", e: ip.atrasado ? "Atrasado" : ip.iniciado ? "Em andamento" : "Programado" });
+    }
+    // 4) riscos: so o essencial, por pedido
+    for (const { l, s } of sits) {
+      let motivo = null;
+      if ((s.tipos||[]).includes("PEDIDO")) motivo = `LOTE ${l.noLote} VENCIDO DESDE ${semDdMm(s.dataLimite)}`;
+      else if (s.atrasados.length) motivo = `LOTE ${l.noLote} COM ATRASO (${semMaiusc(semFaseDoItem(String(s.atrasados[0]).replace(/^[^:]+:\s*/,"").replace(/ \(solicitar\)$/,"")).prog)})`;
+      else if (s.previsao && s.dataLimite && s.previsao > s.dataLimite && !s.previsaoConcluida) motivo = `LOTE ${l.noLote}: PREVISÃO ${semDdMm(s.previsao)} APÓS O LIMITE ${semDdMm(s.dataLimite)}`;
+      if (!motivo) continue;
+      const k = u.pedido.id; if (!riscosPorPedido.has(k)) riscosPorPedido.set(k, { pedido: u.pedido, partes: [], sems: [] });
+      const r = riscosPorPedido.get(k); r.partes.push(motivo); r.sems.push(s.semaforo==="Verde" ? "Amarelo" : s.semaforo);
+    }
+  }
+  // engenharia sem pedido (so os titulos, no maximo 3)
+  const engSem = DB.tarefasEngenharia.filter(t=>!t.concluida && !t.pedidoId).map(t=>t.titulo).concat(DB.atividadesAcomp.filter(a=>!a.pedidoId && !a.concluida && a.setor==="engenharia").map(a=>a.titulo));
+  if (engSem.length) planejado.push({ a: "ENGENHARIA - ATIVIDADES SEM PEDIDO", b: semMaiusc(engSem.slice(0,3).join(", ") + (engSem.length>3 ? ` (+${engSem.length-3})` : "")), c: "Pendente", d: "Amarelo" });
+  programacao.sort((x,y)=>(x.c?x.c.getTime():9e15)-(y.c?y.c.getTime():9e15));
+  for (const r of riscosPorPedido.values()) riscos.push({ a: `Pedido ${nPed(r.pedido)} - ${semClienteCurto(r.pedido.cliente)}`, b: r.partes.slice(0,3).join("; ") + (r.partes.length>3 ? ` (+${r.partes.length-3} LOTES)` : ""), c: "Pendente", d: semPiorSemaforo(r.sems) });
+  riscos.sort((x,y)=>(x.d==="Vermelho"?0:1)-(y.d==="Vermelho"?0:1));
+  return { iv, realizado, planejado, programacao, riscos };
+}
+
+/* ---- gravador de .xlsx simples (sem biblioteca externa): uma aba, com estilos, listas e cores do semaforo ---- */
+const SEM_CRC = (()=>{ const t = new Uint32Array(256); for (let n=0;n<256;n++){ let c=n; for (let k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+function semCrc32(b){ let c = 0xFFFFFFFF; for (let i=0;i<b.length;i++) c = SEM_CRC[(c^b[i])&0xFF]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function semZip(arquivos){ // [{nome, texto}] -> Uint8Array (zip sem compressao)
+  const enc = new TextEncoder(); const partes = []; const central = []; let off = 0;
+  const u16 = v=>[v&255,(v>>>8)&255], u32 = v=>[v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];
+  for (const a of arquivos) {
+    const nome = enc.encode(a.nome), dados = enc.encode(a.texto), crc = semCrc32(dados);
+    const loc = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(dados.length), ...u32(dados.length), ...u16(nome.length), ...u16(0)]);
+    partes.push(loc, nome, dados);
+    central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(dados.length), ...u32(dados.length), ...u16(nome.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nome);
+    off += loc.length + nome.length + dados.length;
+  }
+  const tamCentral = central.reduce((s,x)=>s+x.length,0);
+  const fim = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(arquivos.length), ...u16(arquivos.length), ...u32(tamCentral), ...u32(off), ...u16(0)]);
+  const todos = [...partes, ...central, fim]; const tot = todos.reduce((s,x)=>s+x.length,0);
+  const out = new Uint8Array(tot); let p = 0; for (const x of todos) { out.set(x, p); p += x.length; } return out;
+}
+function semXmlEsc(t){ return String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,""); }
+// estilos: 1 titulo | 2 rotulo | 3 campo amarelo | 4 faixa da secao | 5 cabecalho da tabela | 6 dado | 7 dado (data)
+const SEM_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts>
+<fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF1F3864"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font><font><sz val="10"/><color rgb="FF0000FF"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts>
+<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1F3864"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E1F2"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>
+<xf numFmtId="0" fontId="4" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+<xf numFmtId="0" fontId="2" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="164" fontId="3" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+<dxfs count="3"><dxf><font><color rgb="FF006100"/></font><fill><patternFill><bgColor rgb="FFC6EFCE"/></patternFill></fill></dxf><dxf><font><color rgb="FF9C5700"/></font><fill><patternFill><bgColor rgb="FFFFEB9C"/></patternFill></fill></dxf><dxf><font><color rgb="FF9C0006"/></font><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf></dxfs>
+</styleSheet>`;
+function semMontarPlanilha(dados){
+  const linhas = []; // {r, h, cells:[{c, v, s, t}]}
+  let r = 0;
+  const L = (cells, h)=>{ r++; linhas.push({ r, h, cells }); return r; };
+  const alturaTexto = (textos, larguras)=>{ let n = 1; textos.forEach((t,i)=>{ if (t==null) return; const porLinha = Math.max(8, Math.floor((larguras[i]||20)*0.85)); n = Math.max(n, String(t).split("\n").reduce((s,x)=>s+Math.max(1, Math.ceil(x.length/porLinha)),0)); }); return Math.max(25.15, n*12.8+4); };
+  const LARG = [55, 103.71, 22, 18, 19.14];
+  const iv = dados.iv;
+  L([{c:"A", v:"Relatório semanal – Engenharia / Produção", s:1}], 17.65);
+  const gestor = emailUsuarioAtual ? (nomeExibicao(emailUsuarioAtual)||"").split(" ")[0] : "";
+  L([{c:"A", v:"Gestor responsável", s:2}, {c:"B", v: gestor.includes("@") ? gestor.split("@")[0] : gestor, s:3}, {c:"C", v:"Semana de", s:2}, {c:"D", v:`${String(iv.seg.getUTCDate()).padStart(2,"0")} A ${semDdMm(iv.sex)}`, s:3}]);
+  L([]);
+  const faixa = (txt, cols)=>L(cols.map((c,i)=>({c, v: i===0 ? txt : null, s:4})));
+  const cab = (titulos)=>L(titulos.map((t,i)=>({c:"ABCDE"[i], v:t, s:5})));
+  const val = { sn:[], sem:[], per:[], sit:[], semaforo:[] };
+  const dado = (vals, minimo)=>{ const rr = r+1; const cells = vals.map((v,i)=>({ c:"ABCDE"[i], v: v==null?"":v, s: v instanceof Date ? 7 : 6 })); return L(cells, alturaTexto(vals.map(v=>v instanceof Date?null:v), LARG)); };
+  // 1
+  faixa("1. Realizado na semana", ["A","B","C","D"]);
+  cab(["Pedido","Observação","Status","Semáforo"]);
+  let ini = r+1; for (const x of (dados.realizado.length ? dados.realizado : [{a:"",b:"",c:"",d:""}])) dado([x.a,x.b,x.c,x.d]);
+  val.sn.push(`C${ini}:C${r}`); val.semaforo.push(`D${ini}:D${r}`);
+  L([]);
+  // 2
+  faixa("2. Planejado para a próxima semana", ["A","B","C","D"]);
+  cab(["Entrega planejada","Observação","Prazo","Semáforo"]);
+  ini = r+1; for (const x of (dados.planejado.length ? dados.planejado : [{a:"",b:"",c:"",d:""}])) dado([x.a,x.b,x.c,x.d]);
+  val.sn.push(`C${ini}:C${r}`); val.semaforo.push(`D${ini}:D${r}`);
+  L([]);
+  // 3
+  faixa("3. Engenharia / Produção – programação", ["A","B","C","D","E"]);
+  cab(["Linha / produto","Programação ou gargalo","Data","Período","Situação"]);
+  ini = r+1; for (const x of (dados.programacao.length ? dados.programacao : [{a:"",b:"",c:"",d:"",e:""}])) dado([x.a,x.b,x.c||"",x.d,x.e]);
+  val.per.push(`D${ini}:D${r}`); val.sit.push(`E${ini}:E${r}`);
+  L([]);
+  // 4
+  faixa("4. Riscos e gargalos", ["A","B","C","D"]);
+  cab(["Risco / gargalo","Impacto previsto","Ação / responsável","Semáforo"]);
+  ini = r+1; for (const x of (dados.riscos.length ? dados.riscos : [{a:"",b:"",c:"",d:""}])) dado([x.a,x.b,x.c,x.d]);
+  val.sn.push(`C${ini}:C${r}`); val.semaforo.push(`D${ini}:D${r}`);
+  L([]);
+  // 5
+  faixa("5. Decisões necessárias do diretor", ["A","B","C"]);
+  cab(["Decisão necessária","Contexto","Prazo"]);
+  for (let i=0;i<3;i++) dado(["","",""]);
+  const serial = d=>Math.round(d.getTime()/86400000) + 25569;
+  const cel = (rr, x)=>{
+    const ref = x.c + rr; const s = x.s ? ` s="${x.s}"` : "";
+    if (x.v instanceof Date) return `<c r="${ref}"${s}><v>${serial(x.v)}</v></c>`;
+    if (x.v===null || x.v===undefined || x.v==="") return `<c r="${ref}"${s}/>`;
+    return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${semXmlEsc(x.v)}</t></is></c>`;
+  };
+  const sheetData = linhas.map(l=>`<row r="${l.r}"${l.h?` ht="${l.h.toFixed(2)}" customHeight="1"`:""}>${l.cells.map(x=>cel(l.r,x)).join("")}</row>`).join("");
+  const sq = a=>a.join(" ");
+  const dv = (ranges, lista)=>`<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${sq(ranges)}"><formula1>"${semXmlEsc(lista)}"</formula1></dataValidation>`;
+  const cf = sq(val.semaforo);
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:E${r}"/><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>
+<cols>${LARG.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join("")}</cols>
+<sheetData>${sheetData}</sheetData>
+<conditionalFormatting sqref="${cf}"><cfRule type="cellIs" dxfId="0" priority="1" operator="equal"><formula>"Verde"</formula></cfRule><cfRule type="cellIs" dxfId="1" priority="2" operator="equal"><formula>"Amarelo"</formula></cfRule><cfRule type="cellIs" dxfId="2" priority="3" operator="equal"><formula>"Vermelho"</formula></cfRule></conditionalFormatting>
+<dataValidations count="4">${dv(val.sn,"Concluído,Pendente")}${dv(val.semaforo,"Verde,Amarelo,Vermelho")}${dv(val.per,"Esta semana,Próxima semana,Após próxima semana")}${dv(val.sit,"Programado,Em andamento,Concluído,Atrasado")}</dataValidations>
+<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>
+</worksheet>`;
+}
+function semGerarXlsx(){
+  const dados = semDadosRelatorio();
+  const aba = "Engenharia e Produção";
+  const arquivos = [
+    { nome:"[Content_Types].xml", texto:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
+    { nome:"_rels/.rels", texto:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { nome:"xl/workbook.xml", texto:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${semXmlEsc(aba)}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+    { nome:"xl/_rels/workbook.xml.rels", texto:`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { nome:"xl/styles.xml", texto: SEM_STYLES },
+    { nome:"xl/worksheets/sheet1.xml", texto: semMontarPlanilha(dados) },
+  ];
+  return { bytes: semZip(arquivos), dados };
+}
+function semBaixarRelatorioSemanal(){
+  try {
+    const { bytes } = semGerarXlsx();
+    const blob = new Blob([bytes], { type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const h = hojeUTC(); const nome = `Engenharia e Producao - ${fmtBR(h).replace(/\//g,"_")}.xlsx`;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome;
+    document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    mostrarAviso("Relatorio semanal gerado: " + nome);
+  } catch(e) { console.error(e); alert("Nao foi possivel gerar o relatorio semanal: " + e.message); }
 }
 
 function gerarSecaoIndicadoresPPCP(){
@@ -10056,6 +10449,7 @@ function gerarRelatorioHtml(){
   return html;
 }
 
+document.getElementById("gestaoRelSemanalBtn").addEventListener("click", semBaixarRelatorioSemanal);
 document.getElementById("gestaoGerarRelatorioBtn").addEventListener("click", ()=>{
   document.getElementById("relatorioPreview").innerHTML = gerarRelatorioHtml();
   document.getElementById("relatorioCopiarMsg").innerHTML = "";
@@ -10120,6 +10514,7 @@ function expTextoPronto(lote){
 function expPodeEditar(){ const n = nivelAcessoSetor("expedicao"); return n==="editor" || n==="gestor" || souGestorDoSetor("expedicao"); }
 // itens do lote que podem ser expedidos separadamente: equipamentos e pecas/conjuntos avulsos
 function expItensDoLote(lote){
+  if (!lote || !lote.pedidoId) return [];   // lote sem pedido = estoque: nao passa pela Expedicao
   const eqs = (lote.equipamentoIds||[]).map(id=>{ const eq = getEquipamento(id); return { tipo:"equipamento", refId:id, key:"equipamento|"+id, nome: eq?eq.nome:"?", qtd: quantidadeEquipNoLote(lote, id), itemPedido: (lote.itensPedidoPorEquip||{})[id]||"" }; });
   const pcs = DB.pecasAvulsas.filter(p=>p.loteId===lote.id).map(p=>({ tipo:"peca", refId:p.id, key:"peca|"+p.id, nome:p.nome, qtd: Math.max(1, parseInt(p.quantidade)||1), itemPedido: p.itemPedido||"" }));
   return [...eqs, ...pcs];
@@ -10130,6 +10525,13 @@ const EXP_ETAPAS = [
   { chave:"liberadoCarregamento", rotulo:"Liberado para carregamento", exigeChecklist:true },
   { chave:"expedido",             rotulo:"Expedido",                   exigeChecklist:true },
 ];
+// a baixa da expedicao (marcar/desmarcar as etapas) so pode ser feita pelo celular
+function expAparelhoCelular(){
+  const ua = navigator.userAgent || "";
+  if (navigator.userAgentData && typeof navigator.userAgentData.mobile === "boolean" && navigator.userAgentData.mobile) return true;
+  return /iPhone|iPod|Android.*Mobile|Mobi|Windows Phone|IEMobile|BlackBerry|Opera Mini/i.test(ua);
+}
+function expTelaEstreita(){ return window.matchMedia ? window.matchMedia("(max-width: 760px)").matches : window.innerWidth <= 760; }
 function expMarcar(loteId, key, chave, marcado){
   const lote = DB.lotes.find(l=>l.id===loteId); if (!lote) return false;
   if (!expPodeEditar()) { alert("Voce nao tem permissao para alterar a situacao da expedicao."); return false; }
@@ -10144,6 +10546,7 @@ function expMarcar(loteId, key, chave, marcado){
   lote.expItens[key] = Object.assign({}, lote.expItens[key] || {});
   lote.expItens[key][chave] = marcado ? { em: new Date().toISOString(), por: emailUsuarioAtual||"" } : null;
   try { logAcompanhamento("Expedicao", "expedicao", `Lote ${lote.noLote} - ${it.nome}: "${et.rotulo}" ${marcado ? "marcado" : "desmarcado"}`, lote.pedidoId); } catch(e) {}
+  loteAtualizarEncerramentoPorExpedicao(lote);
   saveDB();
   return true;
 }
@@ -10159,7 +10562,39 @@ function renderExpedicaoPedido(){
   const pode = expPodeEditar();
   const e = escaparHtmlPerfil;
   const lotes = DB.lotes.filter(l=>l.pedidoId===pedidoId).sort((a,b)=>(a.ordem||1e9)-(b.ordem||1e9) || a.id-b.id);
-  resumoLotesEl.innerHTML = lotes.map(lote=>{
+  const avisoCel = "";
+  if (expTelaEstreita()) {
+    // celular: um cartao por item, com botoes grandes para tocar
+    resumoLotesEl.innerHTML = avisoCel + (lotes.map(lote=>{
+      const loteEncerrado = loteEstaEncerrado(lote);
+      const t = expTextoPronto(lote);
+      const itens = expItensDoLote(lote);
+      const cards = itens.map(it=>{
+        const st = expEstadoItem(lote, it.key);
+        const botoes = EXP_ETAPAS.map(et=>{
+          const x = st[et.chave];
+          const quando = x ? `<span style="display:block; font-size:11px; font-weight:400; margin-top:2px;">${fmtBR(parseDate(dataLocalISO(x.em)))}${x.por?" &middot; "+e(nomeExibicao(x.por)):""}</span>` : "";
+          return `<button type="button" data-exp-btn-lote="${lote.id}" data-exp-key="${e(it.key)}" data-exp-chave="${et.chave}" data-exp-marcado="${x?"1":"0"}" ${pode?"":"disabled"}
+            style="display:block; width:100%; text-align:left; padding:12px 12px; margin-top:6px; border-radius:10px; font-size:15px; font-weight:700; border:2px solid ${x?"var(--ok)":"var(--border)"}; background:${x?"#E8F5E9":"#fff"}; color:${x?"var(--ok)":"var(--text)"}; ${pode?"cursor:pointer;":"opacity:.75;"}">
+            ${x?"&#9745;":"&#9744;"} ${et.rotulo}${quando}</button>`;
+        }).join("");
+        return `<div style="border-top:1px solid var(--border); padding-top:10px; margin-top:10px;">
+          <div style="font-size:11px; color:#6B7B70;">${it.tipo==="equipamento" ? "Equipamento" : "Pe&ccedil;a/conjunto"} &middot; Qtd. ${it.qtd}${it.itemPedido ? " &middot; Item do pedido: "+e(it.itemPedido) : ""}</div>
+          <div style="font-size:15px; font-weight:700;">${e(it.nome)}</div>${botoes}</div>`;
+      }).join("") || '<p class="muted">Este lote nao tem equipamentos nem pecas/conjuntos cadastrados.</p>';
+      return `<div class="card" style="margin-bottom:10px; padding:12px;">
+        <strong style="font-size:16px;">Lote ${e(lote.noLote)}</strong> ${loteEncerrado?'<span class="pill" style="background:var(--ok);">Encerrado</span>':''}
+        <div style="margin-top:4px; font-size:13px;">${t.html}</div>${cards}</div>`;
+    }).join("") || '<p class="muted">Este Pedido nao tem Lotes.</p>');
+    resumoLotesEl.querySelectorAll("[data-exp-btn-lote]").forEach(b=>b.addEventListener("click", ()=>{
+      const marcar = b.dataset.expMarcado !== "1";
+      if (!marcar && !confirm("Desmarcar esta etapa?")) return;
+      expMarcar(parseInt(b.dataset.expBtnLote), b.dataset.expKey, b.dataset.expChave, marcar);
+      renderExpedicaoPedido();
+    }));
+    return;
+  }
+  resumoLotesEl.innerHTML = avisoCel + (lotes.map(lote=>{
     const loteEncerrado = loteEstaEncerrado(lote);
     const itens = expItensDoLote(lote);
     const linhas = itens.map(it=>{
@@ -10173,7 +10608,7 @@ function renderExpedicaoPedido(){
       ${(()=>{ const t = expTextoPronto(lote); return `<div style="margin-top:6px; font-size:13px; display:flex; gap:18px; flex-wrap:wrap;"><span>${t.html}${(t.pr.concluido || !t.pr.pendentes) ? "" : ` <span class="muted" style="font-size:11px;">(${t.pr.pendentes} ${t.pr.pendentes===1?"item pendente":"itens pendentes"})</span>`}</span><span>Limite de entrega: <b>${t.dataLimite ? fmtBR(t.dataLimite) : "&ndash;"}</b></span>${t.atras ? '<span style="color:var(--danger); font-weight:bold;">&#9888; previs&atilde;o depois do limite</span>' : ""}</div>`; })()}
       <div style="overflow-x:auto;"><table style="margin-top:8px;"><tr><th>Tipo</th><th>Equipamento / Pe&ccedil;a / Conjunto</th><th>Qtd.</th>${EXP_ETAPAS.map(et=>`<th style="text-align:center;">${et.rotulo}</th>`).join("")}</tr>${linhas}</table></div>
     </div>`;
-  }).join("") || '<p class="muted">Este Pedido nao tem Lotes.</p>';
+  }).join("") || '<p class="muted">Este Pedido nao tem Lotes.</p>');
   resumoLotesEl.querySelectorAll("[data-exp-lote]").forEach(cb=>cb.addEventListener("change", ()=>{
     const ok = expMarcar(parseInt(cb.dataset.expLote), cb.dataset.expKey, cb.dataset.expChave, cb.checked);
     if (!ok) cb.checked = !cb.checked;
@@ -12581,6 +13016,7 @@ function gqAgregar(lista, dim, medida){
 function gqNomeMedida(){ return document.getElementById("gqMedida").value === "qtd" ? "pecas afetadas" : "ocorrencias"; }
 function gqChaveTrat(dim, rotulo){ return dim + "|" + rotulo; }
 
+["geDe","geAte","geResp"].forEach(id=>{ const el = document.getElementById(id); if (el) el.addEventListener("change", ()=>{ try { renderGestaoEngenharia(); } catch(e) { console.error(e); } }); });
 function renderGestaoQualidade(){
   const selSetor = document.getElementById("gqSetor");
   if (!selSetor.options.length) selSetor.innerHTML = '<option value="">Todos</option>' + GRUPOS_RNC.map(g=>rncOpt(g,g)).join("");
@@ -13443,6 +13879,84 @@ function calcularTempoTotalTarefaMinutos(tarefa){
   return total;
 }
 
+// ---- tempo por etapa (coluna do Kanban): cada periodo do cronometro guarda a etapa em que a tarefa estava
+const ENG_SEM_ETAPA = "_sem";
+function engNomeEtapa(id){ if (id===ENG_SEM_ETAPA) return "Etapa n\u00e3o registrada"; const c = COLUNAS_ENGENHARIA.find(x=>x.id===id); return c ? c.titulo : id; }
+function engTempoPorEtapa(t, filtroPeriodo){
+  const config = DB.configEngenharia; const out = new Map();
+  if (!config || !config.horaInicio || !config.horaEncerramento) return out;
+  for (const p of (t.periodosAtivos||[])) {
+    if (!p || !p.inicio) continue;
+    if (filtroPeriodo && !filtroPeriodo(p)) continue;
+    const min = calcularTempoTrabalhadoMinutos(p.inicio, p.fim, config); if (!min) continue;
+    const k = p.coluna || ENG_SEM_ETAPA; out.set(k, (out.get(k)||0) + min);
+  }
+  return out;
+}
+const engTempoAbertos = new Set();
+function engTempoHtml(t, fonte){
+  const min = calcularTempoTotalTarefaMinutos(t); if (min==null) return "";
+  const porEtapa = engTempoPorEtapa(t);
+  const ordem = COLUNAS_ENGENHARIA.map(c=>c.id).concat([ENG_SEM_ETAPA]).filter(k=>porEtapa.has(k));
+  const rodando = t.rodando ? ' <span style="color:var(--ok); font-weight:700;">(rodando)</span>' : "";
+  const linhas = ordem.map(k=>`<div style="display:flex; justify-content:space-between; gap:8px;${k===t.coluna&&t.rodando?" font-weight:700;":""}"><span>${escaparHtmlPerfil(engNomeEtapa(k))}</span><span>${formatarMinutosComoHoras(porEtapa.get(k))}</span></div>`).join("")
+    || '<div class="muted">Nenhum tempo registrado ainda.</div>';
+  return `<details class="eng-tempo" data-eng-tempo="${t.id}" ${engTempoAbertos.has(t.id)?"open":""} style="font-size:${fonte||10}px; margin-top:3px; color:var(--primary-dark);">
+    <summary style="cursor:pointer; user-select:none;" title="Ver o tempo de cada etapa">&#9201; ${formatarMinutosComoHoras(min)}${rodando}</summary>
+    <div style="margin:3px 0 2px 12px; padding:4px 6px; background:#fff; border:1px solid var(--border); border-radius:6px;">${linhas}</div>
+  </details>`;
+}
+function engLigarTempo(raiz){
+  if (!raiz) return;
+  raiz.querySelectorAll("details.eng-tempo").forEach(d=>{
+    d.addEventListener("toggle", ()=>{ const id = parseInt(d.dataset.engTempo); if (d.open) engTempoAbertos.add(id); else engTempoAbertos.delete(id); });
+    d.querySelector("summary").addEventListener("mousedown", e=>e.stopPropagation());
+  });
+}
+
+// ---- Gestao > Indicadores da Engenharia
+function renderGestaoEngenharia(){
+  const wrap = document.getElementById("geConteudo"); if (!wrap) return;
+  const deEl = document.getElementById("geDe"), ateEl = document.getElementById("geAte"), respEl = document.getElementById("geResp");
+  if (!deEl.value) { deEl.value = fmtISO(addDays(hojeUTC(), -90)); ateEl.value = fmtISO(hojeUTC()); }
+  const todas = DB.tarefasEngenharia || [];
+  const pessoas = [...new Set(todas.flatMap(t=>responsaveisDaTarefa(t)))].sort((a,b)=>nomeExibicao(a).localeCompare(nomeExibicao(b)));
+  const curR = respEl.value;
+  respEl.innerHTML = '<option value="">Todos</option>' + pessoas.map(e=>`<option value="${escaparHtmlPerfil(e)}">${escaparHtmlPerfil(nomeExibicao(e))}</option>`).join("");
+  if ([...respEl.options].some(o=>o.value===curR)) respEl.value = curR;
+  const de = deEl.value || "0000-00-00", ate = ateEl.value || "9999-99-99";
+  const noPeriodo = p=>{ const d = dataLocalISO(p.inicio); return d >= de && d <= ate; };
+  const tarefas = todas.filter(t=>!respEl.value || responsaveisDaTarefa(t).some(e=>chavePerfil(e)===chavePerfil(respEl.value)));
+  if (!DB.configEngenharia || !DB.configEngenharia.horaInicio) { wrap.innerHTML = '<p class="muted">Configure o hor&aacute;rio de trabalho da Engenharia (Engenharia &gt; Configura&ccedil;&atilde;o de Hor&aacute;rios) para calcular as horas.</p>'; return; }
+  const etapas = COLUNAS_ENGENHARIA.map(c=>c.id).filter(id=>id!=="suspensa" && id!=="aprovacao").concat(["suspensa", ENG_SEM_ETAPA]);
+  const tot = new Map(), nTar = new Map(); let total = 0; const linhasTar = [];
+  for (const t of tarefas) {
+    const m = engTempoPorEtapa(t, noPeriodo); if (!m.size) continue;
+    let soma = 0; for (const [k,v] of m) { tot.set(k, (tot.get(k)||0)+v); nTar.set(k, (nTar.get(k)||0)+1); soma += v; }
+    total += soma; linhasTar.push({ t, m, soma });
+  }
+  const usadas = etapas.filter(k=>tot.get(k));
+  const fin = linhasTar.filter(x=>x.t.concluida);
+  const h = formatarMinutosComoHoras;
+  const kpi = (rot, val, sub)=>`<div class="card" style="flex:1; min-width:170px; margin:0; padding:10px 12px;"><div class="muted" style="font-size:12px;">${rot}</div><div style="font-size:22px; font-weight:700; color:var(--primary-dark);">${val}</div>${sub?`<div class="muted" style="font-size:11px;">${sub}</div>`:""}</div>`;
+  let html = `<div style="display:flex; gap:10px; flex-wrap:wrap; margin:10px 0;">
+    ${kpi("Horas registradas no per&iacute;odo", total ? h(total) : "0h00min", `${linhasTar.length} atividade(s) com tempo`)}
+    ${kpi("M&eacute;dia por atividade finalizada", fin.length ? h(fin.reduce((s,x)=>s+x.soma,0)/fin.length) : "&ndash;", `${fin.length} finalizada(s) com tempo no per&iacute;odo`)}
+    ${kpi("Etapa com mais horas", usadas.length ? escaparHtmlPerfil(engNomeEtapa(usadas.slice().sort((a,b)=>tot.get(b)-tot.get(a))[0])) : "&ndash;", "")}
+  </div>`;
+  if (!usadas.length) { wrap.innerHTML = html + '<p class="muted">Nenhum tempo registrado no per&iacute;odo. O tempo de cada etapa &eacute; contado pelo cron&ocirc;metro (Iniciar/Pausar) dos cards.</p>'; return; }
+  const maior = Math.max(...usadas.map(k=>tot.get(k)));
+  html += `<h3 style="margin:14px 0 6px; font-size:15px; color:var(--primary-dark);">Horas por etapa</h3><table style="width:100%; max-width:900px;"><tr><th>Etapa</th><th style="width:40%;"></th><th>Horas</th><th>% do total</th><th>M&eacute;dia por atividade</th></tr>` +
+    usadas.map(k=>{ const v = tot.get(k), pct = total ? v/total*100 : 0;
+      return `<tr><td>${escaparHtmlPerfil(engNomeEtapa(k))}</td><td><div style="height:14px; border-radius:4px; background:${k===ENG_SEM_ETAPA?"#C9CFC6":"var(--primary)"}; width:${Math.max(2, v/maior*100).toFixed(1)}%;"></div></td><td>${h(v)}</td><td>${pct.toFixed(0)}%</td><td>${h(v/nTar.get(k))} <span class="muted" style="font-size:11px;">(${nTar.get(k)} ativ.)</span></td></tr>`; }).join("") + `</table>`;
+  if (tot.get(ENG_SEM_ETAPA)) html += `<p class="muted" style="font-size:12px; margin:4px 0 0;">"Etapa n&atilde;o registrada" = tempo contado antes da vers&atilde;o 262, quando o cron&ocirc;metro ainda n&atilde;o guardava a etapa.</p>`;
+  linhasTar.sort((a,b)=>b.soma-a.soma);
+  html += `<h3 style="margin:16px 0 6px; font-size:15px; color:var(--primary-dark);">Por atividade</h3><div style="overflow-x:auto;"><table style="width:100%; font-size:12px;"><tr><th>Atividade</th><th>Pedido / lote</th><th>Situa&ccedil;&atilde;o</th>${usadas.map(k=>`<th>${escaparHtmlPerfil(engNomeEtapa(k))}</th>`).join("")}<th>Total</th></tr>` +
+    linhasTar.map(({t,m,soma})=>{ const ped = t.pedidoId ? getPedido(t.pedidoId) : null, lt = t.loteId ? DB.lotes.find(l=>l.id===t.loteId) : null;
+      return `<tr><td>${escaparHtmlPerfil(t.titulo)}</td><td>${ped?"Pedido "+escaparHtmlPerfil(nPed(ped)):"-"}${lt?" / Lote "+escaparHtmlPerfil(lt.noLote):""}</td><td>${t.concluida?"Finalizada":escaparHtmlPerfil(engNomeEtapa(t.coluna))}</td>${usadas.map(k=>`<td>${m.get(k)?h(m.get(k)):"&ndash;"}</td>`).join("")}<td><b>${h(soma)}</b></td></tr>`; }).join("") + `</table></div>`;
+  wrap.innerHTML = html;
+}
+
 function formatarMinutosComoHoras(min){
   if (min==null) return null;
   const h = Math.floor(min/60);
@@ -13455,7 +13969,7 @@ function iniciarTarefaEngenharia(tarefaId){
   if (!tarefa || tarefa.rodando || tarefa.finalizada) return;
   if (tarefa.coluna==="suspensa" || tarefa.coluna==="aprovacao") { alert("Mova a tarefa pra uma coluna ativa antes de iniciar o contador."); return; }
   if (!tarefa.periodosAtivos) tarefa.periodosAtivos = [];
-  tarefa.periodosAtivos.push({ inicio: new Date().toISOString(), fim: null });
+  tarefa.periodosAtivos.push({ inicio: new Date().toISOString(), fim: null, coluna: tarefa.coluna });
   tarefa.rodando = true;
   saveDB();
   renderEngKanban();
@@ -13525,11 +14039,14 @@ function tarefaEngenhariaVisivel(tarefa){
   return souGestorEng() || souResponsavelDaTarefa(tarefa) || (tarefaSemResponsavel(tarefa) && nivelAcessoSetor("engenharia") !== null);
 }
 // GUT da Engenharia (mesma escala da Matriz GUT dos gestores; so o gestor da Engenharia define)
+const ENG_GUT_ATIVO = false;   // matriz GUT escondida dos cards da Engenharia (por enquanto)
 function engGutBadge(t){
+  if (!ENG_GUT_ATIVO) return "";
   const sc = atvScore(t); const c = atvClasse(sc);
   return `<span title="Matriz GUT: G${t.g||"-"} x U${t.u||"-"} x T${t.t||"-"}" style="display:inline-block; font-size:9px; font-weight:700; padding:1px 6px; border-radius:8px; background:${c.bg}; color:${c.cor};">GUT ${sc!=null?sc+" &middot; ":""}${c.rot}</span>`;
 }
 function engGutSelects(t){
+  if (!ENG_GUT_ATIVO) return "";
   const ed = souGestorEng() && nivelAcessoSetor("engenharia") !== "visualizador";
   const mk = (k, rot, arr)=>`<label style="font-size:9.5px; font-weight:700; color:var(--primary-dark);">${rot}<select data-eng-gut="${k}" data-eng-gut-id="${t.id}" ${ed?"":"disabled"} style="width:100%; font-size:10px; margin-top:1px;">${atvOpcoesGut(arr, t[k])}</select></label>`;
   return `<div style="display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin:3px 0;">${mk("g","G",ATV_G)}${mk("u","U",ATV_U)}${mk("t","T",ATV_T)}</div>` + (ed ? "" : '<div class="muted" style="font-size:9.5px;">Quem define a prioridade &eacute; o gestor.</div>');
@@ -13544,7 +14061,7 @@ function engLigarGut(raiz){
 }
 function engOrdenarPrioridade(lista){
   return lista.sort((a,b)=>{
-    const sa = atvScore(a), sb = atvScore(b);
+    const sa = ENG_GUT_ATIVO ? atvScore(a) : null, sb = ENG_GUT_ATIVO ? atvScore(b) : null;
     if ((sa==null) !== (sb==null)) return sa==null ? 1 : -1;
     if (sa !== sb) return (sb||0) - (sa||0);
     return (a.prazo||"9999-99-99").localeCompare(b.prazo||"9999-99-99") || a.id-b.id;
@@ -13796,7 +14313,7 @@ function renderEngProximas(){
   const lista = engOrdenarPrioridade(DB.tarefasEngenharia.filter(t=>!t.concluida && tarefaSemResponsavel(t) && tarefaEngenhariaVisivel(t)));
   const pessoas = gestor ? Object.values(DB.perfis||{}).filter(p=>p.atual).map(p=>p.email) : [];
   wrap.innerHTML = `<h2 style="font-size:16px; margin:18px 0 2px; color:var(--primary-dark);">Pr&oacute;ximas atividades (${lista.length})</h2>
-    <p class="muted" style="font-size:12px; margin:0 0 8px;">Atividades que precisam ser feitas mas ainda n&atilde;o t&ecirc;m respons&aacute;vel. Ao atribuir (ou assumir), v&atilde;o para o Kanban. Ordem: prioridade GUT.</p>` +
+    <p class="muted" style="font-size:12px; margin:0 0 8px;">Atividades que precisam ser feitas mas ainda n&atilde;o t&ecirc;m respons&aacute;vel. Ao atribuir (ou assumir), v&atilde;o para o Kanban. Ordem: prazo mais pr&oacute;ximo.</p>` +
     (lista.length ? `<div style="display:flex; flex-direction:column; gap:8px; max-width:820px;">` + lista.map((t,idx)=>{
       const pedido = t.pedidoId ? getPedido(t.pedidoId) : null, lote = t.loteId ? DB.lotes.find(l=>l.id===t.loteId) : null;
       const s = situacaoPrazoTarefa(t);
@@ -13857,6 +14374,7 @@ function renderEngKanban(){
   engAtualizarPrazosPpcp();
   renderEngKanbanBoard();
   engLigarGut(document.getElementById("engKanbanBoard"));
+  engLigarTempo(document.getElementById("engKanbanBoard"));
   renderEngProximas();
 }
 function renderEngKanbanBoard(){
@@ -13897,7 +14415,7 @@ function renderEngKanbanBoard(){
             ${somenteLeituraEng ? "" : `<div style="${sec}">${cab("responsavel","&#128100;","Responsavel")}${sc==="responsavel" ? `<select data-resp-select="${t.id}" style="width:100%; font-size:10px; margin-top:3px;"></select>${gestorAgora?"":'<div style="font-size:9px; color:#B7791F; margin-top:2px;">A troca so vale depois da aprovacao do gestor.</div>'}<div style="display:flex; gap:4px; margin:4px 0;"><button type="button" class="btn btn-sm" data-resp-salvar="${t.id}" style="flex:1; font-size:9.5px; padding:3px 7px;">${gestorAgora?"Alterar":"Solicitar troca"}</button><button type="button" class="btn secondary btn-sm" data-resp-colab="${t.id}" style="flex:1; font-size:9.5px; padding:3px 7px;">+ Colaborador</button></div>` : ""}</div>`}
             <div style="${sec}">${cab("checklist","&#9745;","Checklists")}${sc==="checklist" ? (chk || '<div class="muted" style="font-size:9.5px; margin:3px 0;">Nenhum checklist disponivel ainda.</div>') : ""}</div>
             ${engCorrecoesRnc(t).length ? `<div style="${sec}">${cab("correcoes","&#128295;","Atividades em RNC ("+(engCorrecoesRnc(t).length-engCorrecoesPendentes(t).length)+"/"+engCorrecoesRnc(t).length+")")}${sc==="correcoes" ? engCorrecoesHtml(t, somenteLeituraEng) : ""}</div>` : ""}
-            <div style="${sec}">${cab("gut","&#127919;","Prioridade (GUT)")}${sc==="gut" ? engGutSelects(t) : ""}</div>
+            ${ENG_GUT_ATIVO ? `<div style="${sec}">${cab("gut","&#127919;","Prioridade (GUT)")}${sc==="gut" ? engGutSelects(t) : ""}</div>` : ""}
           </div>`;
         }
         return `<div class="card eng-card acoes-cell" draggable="${somenteLeituraEng?"false":"true"}" data-card-id="${t.id}" style="margin-bottom:7px; padding:8px; border-left:3px solid ${corBorda}; cursor:${somenteLeituraEng?"default":"grab"}; font-size:11px;">
@@ -13940,7 +14458,7 @@ function renderEngKanbanBoard(){
           ${t.dispensaRejeitada ? `<div style="font-size:9px; color:var(--danger); margin-top:2px;">Dispensa da ${escaparHtmlPerfil(COLUNAS_REVISAO[t.dispensaRejeitada.revisao]?COLUNAS_REVISAO[t.dispensaRejeitada.revisao].nome:t.dispensaRejeitada.revisao)} nao aprovada: ${escaparHtmlPerfil(t.dispensaRejeitada.motivo)} <a href="#" data-dispensar-dispensa-rej="${t.id}" style="font-weight:700;">ok</a></div>` : ''}
           <div class="muted" style="font-size:10px;">${pedido?("Pedido "+nPed(pedido)):""}${pedido&&lote?" - ":""}${lote?("Lote "+lote.noLote):""}</div>
           ${(()=>{ const s = situacaoPrazoTarefa(t); return s ? `<div style="font-size:10px; margin-top:3px; color:${s.cor}; ${s.forte?"font-weight:700;":""}">&#128197; ${s.texto}</div>` : ""; })()}
-          ${(()=>{ const min = calcularTempoTotalTarefaMinutos(t); return min!=null ? `<div style="font-size:10px; margin-top:3px; color:var(--primary-dark);">&#9201; ${formatarMinutosComoHoras(min)}${t.rodando?' <span style="color:var(--ok); font-weight:700;">(rodando)</span>':''}</div>` : ''; })()}
+          ${engTempoHtml(t, 10)}
           ${t.numeroDesenho ? `<div class="muted" style="font-size:9px; margin-top:2px;">&#128208; Desenho: <strong>${escaparHtmlPerfil(t.numeroDesenho)}</strong></div>` : ""}
           ${t.equipamentoNome ? `<div class="muted" style="font-size:10px;">&#9881; ${escaparHtmlPerfil(t.equipamentoNome)}</div>` : ""}
           <div style="display:flex; gap:4px; margin-top:5px; align-items:stretch;">
@@ -14326,6 +14844,10 @@ function moverTarefaEngenharia(tarefaId, colunaDestino){
     const ultimo = tarefa.periodosAtivos[tarefa.periodosAtivos.length-1];
     if (ultimo && !ultimo.fim) ultimo.fim = agora;
     tarefa.rodando = false;
+  } else if (tarefa.rodando) {
+    const ultimo = tarefa.periodosAtivos[tarefa.periodosAtivos.length-1];
+    if (ultimo && !ultimo.fim) { ultimo.fim = agora; if (!ultimo.coluna) ultimo.coluna = colunaBase; }
+    tarefa.periodosAtivos.push({ inicio: agora, fim: null, coluna: colunaDestino });
   }
   // chegar em Aprovacao = aguardando o gestor aprovar (a conclusao so vale na aprovacao dele)
   tarefa.concluida = false; tarefa.concluidaEm = null; tarefa.aprovadaPor = null;
@@ -14946,10 +15468,11 @@ function renderEngFinalizadas(){
       ${t.numeroDesenho ? `<div class="muted" style="font-size:12px;">&#128208; Desenho: <strong>${escaparHtmlPerfil(t.numeroDesenho)}</strong></div>` : ""}
       <div class="muted" style="font-size:12px;">Responsaveis: ${resp || "-"}</div>
       ${sit ? `<div style="font-size:12px; color:${sit.cor};">&#128197; ${sit.texto}</div>` : ""}
-      ${min!=null ? `<div style="font-size:12px; color:var(--primary-dark);">&#9201; ${formatarMinutosComoHoras(min)}</div>` : ""}
+      ${min!=null ? engTempoHtml(t, 12) : ""}
       <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">${bt("projeto", t.checklistProjeto)}${bt("detalhamento", t.checklistDetalhamento)}${souGestorEng()?`<button type="button" class="btn secondary btn-sm" data-fin-reabrir="${t.id}" style="font-size:10.5px; padding:3px 8px;">Reabrir</button><button type="button" class="btn secondary btn-sm" data-fin-excluir="${t.id}" style="font-size:10.5px; padding:3px 8px; color:var(--danger); border-color:var(--danger);">Excluir</button>`:""}</div>
     </div>`;
   }).join("") : '<p class="muted">Nenhuma tarefa finalizada encontrada.</p>';
+  engLigarTempo(wrap);
   wrap.querySelectorAll("[data-fin-checklist]").forEach(b=>b.addEventListener("click", ()=>abrirChecklistEngenharia(parseInt(b.dataset.finChecklist), b.dataset.finTipo, "revisar")));
   wrap.querySelectorAll("[data-fin-excluir]").forEach(b=>b.addEventListener("click", ()=>engExcluirFinalizada(parseInt(b.dataset.finExcluir))));
   wrap.querySelectorAll("[data-fin-reabrir]").forEach(b=>b.addEventListener("click", ()=>{
